@@ -15,7 +15,7 @@ This repository is released under the BSD-3 license.
 
 1. Git
 2. CMake
-3. Docker and/or the Pi Pico SDK toolchain
+3. Nix with flakes enabled, Docker, or the Pi Pico SDK toolchain
 
 ### Install OpenOCD, Picotool, and the Compiler Toolchain
 
@@ -121,20 +121,54 @@ Build tasks have been defined for building unoptimized Debug builds and Release 
 
 The CMake extension for VS Code has been set up as well, and can be used to invoke a build from the Command Palette by first choosing "CMake: Configure" and then "CMake: Build". See ```.vscode/settings.json``` for the CMake extension's settings.
 
+#### Compile with Nix
+
+The flake's development shell provides:
+
+1. CMake
+2. the ARM toolchain
+3. picotool
+4. a host C compiler
+5. tio
+
+It does not provide OpenOCD, so flashing with a debug probe still requires `PICO_OPENOCD_PATH`.
+
+To enter the shell from the repository root, run:
+
+```sh
+nix develop
+```
+
+Compile with `./compile.sh`. Always run `./clean.sh` when switching between the Nix shell and a local toolchain.
+
+##### Using direnv
+
+If direnv is installed, it loads the development shell whenever you enter the repository.
+
+For settings that apply only to your computer, such as `export PICO_OPENOCD_PATH=...`, place them in `.envrc.local`.
+
 #### Compile with Docker
 
-The Docker image contains the Pi Pico cross-compilation toolchain pre-installed, so you don't need to have it installed locally (unless you want use a debugger). It assumes you will bind mount the project directory as a volume in the Docker container.
+The Docker image uses the development shell defined in the project's Nix flake. It expects the repository to be bind-mounted at `/project`. Docker builds are located in `build-docker` to avoid conflicts with host builds.
 
 ##### Build the Docker Image
+
+The Nix flake is copied into the Docker image when it is built. Rebuild it after `flake.nix` or `flake.lock` changes.
 
 ```sh
 docker build . -t youme-transformer
 ```
 
-##### Compile the Firwmware
+##### Compile the Firmware
 
 ```sh
 docker run -v `pwd`:/project --rm youme-transformer ./docker-compile.sh
+```
+
+##### Run the Host Tests in Docker
+
+```sh
+docker run -v `pwd`:/project --rm youme-transformer ./docker-run-tests.sh
 ```
 
 ##### Run an interactive shell in the container
@@ -142,6 +176,16 @@ docker run -v `pwd`:/project --rm youme-transformer ./docker-compile.sh
 ```sh
 docker run -v `pwd`:/project -it --rm youme-transformer
 ```
+
+### Run the Host Tests
+
+The host tests build run under AddressSanitizer and UndefinedBehaviorSanitizer. 
+
+```sh
+./run-tests.sh
+```
+
+The script passes its arguments to `ctest`, and `-V` prints the result of each test.
 
 Updating
 
@@ -169,17 +213,14 @@ git add lib/pico-sdk
 git commit
 ```
 
-### Update the Tags Used in the Dockerfile
+### Update the Toolchain
 
-The Docker file specifies tag versions for pico-sdk and picotool. These lines should be updated accordingly:
+`flake.lock` pins the toolchain for the Nix shell, direnv, and the Docker image. Update it from the repository root and then rebuild the docker image.
 
-```dockerfile
-RUN git clone https://github.com/raspberrypi/pico-sdk.git --branch 2.2.0
-
-...
-
-RUN git clone https://github.com/raspberrypi/picotool.git --branch 2.2.0-a4
+```sh
+nix flake update
 ```
+
 
 ### Generating the Micro QuickJS Headers
 

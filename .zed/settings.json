@@ -2,11 +2,10 @@
     "lsp": {
         "clangd": {
             "binary": {
-                "ignore_system_version": true,
-                "path": "$PICO_TOOLCHAIN_PATH/bin/arm-none-eabi-gcc",
-            },
-            "initialization_options": {
-                "compilationDatabasePath": "build",
+                "arguments": [
+                    "--compile-commands-dir=build",
+                    "--query-driver=**/arm-none-eabi-*",
+                ],
             },
         },
     },

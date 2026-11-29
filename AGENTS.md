@@ -1,0 +1,232 @@
+# YouMe Transformer Firmware Agent Guide
+
+## Build and test
+
+Before building, initialize the submodules, as described in [Clone and Update Required Submodules](README.md#clone-and-update-required-submodules). Run the commands in this section from the repository root.
+
+The flake's development shell provides CMake, the ARM toolchain, picotool, a host C compiler, and tio. Run each build and test command in it. If direnv has not loaded the shell, run the command through `nix develop`, for example:
+
+```sh
+nix develop --command ./run-tests.sh
+```
+
+To build without Nix, install the toolchain and set its environment variables, as described in [Compiling the YouMe Transformer Firmware](README.md#compiling-the-youme-transformer-firmware). A build directory keeps the toolchain it was configured with, so run `./clean.sh` when switching between the Nix shell and a local toolchain.
+
+Build and test through the project scripts. Do not call a compiler directly.
+
+Run the host tests. The script passes its arguments to `ctest`, and `-V` prints the result of each test.
+
+```sh
+./run-tests.sh
+```
+
+Compile the firmware. The script passes its arguments to CMake: `-DCMAKE_BUILD_TYPE=Release` selects a release build, and `-DPICO_DEOPTIMIZED_DEBUG=1` selects an unoptimized debug build. The CMake build also regenerates the Micro QuickJS headers, which is described in [Generating the Micro QuickJS Headers](README.md#generating-the-micro-quickjs-headers).
+
+```sh
+./compile.sh
+```
+
+Remove the build directories:
+
+```sh
+./clean.sh
+```
+
+A change is complete only when the firmware compiles without new compiler warnings and every host test passes. Both builds compile the project's own sources with `-Wall`, `-Wextra`, and `-Wpedantic`. The host tests run under AddressSanitizer and UndefinedBehaviorSanitizer, and a sanitizer error fails the test.
+
+After changing `flake.nix`, evaluate it on every platform:
+
+```sh
+nix flake check --no-build --all-systems
+```
+
+Nix includes only files tracked by Git in the flake, so tell the developer which new files to stage.
+
+Add build tools to the flake's development shell, not to the `Dockerfile`. The Docker image runs its commands in that shell.
+
+### Flash
+
+Flash the board only when the developer asks. Flashing requires a debug probe and an RP2350-compatible OpenOCD at `PICO_OPENOCD_PATH`, which the Nix shell does not provide. Flash a compiled build:
+
+```sh
+./flash-firmware.sh build/youme-transformer.elf
+```
+
+On macOS, compile, flash, and open the board's USB serial console in `tio`:
+
+```sh
+./flash-and-monitor.sh
+```
+
+## Test-driven method
+
+Implement functionality test-first. Write one test at a time, watch it fail, and make it pass before writing the next. Tests assert observable behaviour, such as a function's return value or the messages that a parser passes to its callbacks, and never internal state.
+
+The host tests use the Unity framework in `lib/unity`. Each `tests/test-*.c` or `tests/test-*.cpp` file builds into its own test program, with its own `main()`. Add the source files under test to the `firmware-host` library in `tests/CMakeLists.txt`. Keep code that needs tests separate from code that calls the Pico SDK or TinyUSB, so that it builds on the host.
+
+Code that calls Micro QuickJS builds on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation, so a test fails if code uses a `JSValue` after its object moves. The firmware's standard library calls TinyUSB, so the host tests use Micro QuickJS's own standard library instead. `jsLog_text()`, which is declared in `tests/support/js-log.h`, returns the text that the engine and `console.log` have written since the last `jsLog_clear()`.
+
+### Test procedure
+
+1. Add a test function whose body passes vacuously, such as `TEST_PASS();`, and register it in `main()` with `RUN_TEST`. Run `./run-tests.sh -V`, and confirm that the test appears in the output. Unity runs only registered tests, so this step catches a missing `RUN_TEST`.
+2. Replace the vacuous body with assertions about the expected behaviour, then run the tests and watch the new test fail. A compile error counts as a failure when the function under test is not yet declared in the header.
+3. Write the minimum implementation that makes the test pass.
+4. Refactor only after the test passes.
+
+If the behaviour already exists, for example when you add tests before a refactor, the test may pass at step 2. Say so when you report the work.
+
+When every host test passes, compile the firmware.
+
+## Third-party and generated code
+
+Each directory in `lib/` is a third-party submodule. Do not change files in `lib/`.
+
+The CMake build generates `include/js-stdlib-table.h` and `include/mquickjs_atom.h`. Do not edit them. To change the JavaScript standard library, edit `src/code-generation/generate-js-stdlib.c` and run the build.
+
+## Code conventions
+
+New code should match the style of the existing code. Where existing code does not follow one of these rules, new code nonetheless should. For anything these rules do not cover, follow the formatting of the surrounding file.
+
+### Formatting
+
+- Indent with four spaces.
+- Write pointer declarations as `float* foo`, not `float *foo`.
+- Use single spaces between tokens. Do not align declarations, `=` signs, values, or comments across lines.
+- Keep functions small, and build larger functions from helpers. Separate functions with a blank line.
+
+### Naming
+
+- Do not encode units in identifier names. Name a variable `timeout`, not `timeoutMs`, and give its unit in a unit note, as described in [Documentation](#documentation).
+- In C++, name types in UpperCamelCase, and functions and variables in lowerCamelCase.
+- The MIDI parser follows Signaletic's naming. Prefix every public function, struct, enum, and macro in `midi-parser.h` with `sig_`.
+- `src/js-stdlib.c` implements Micro QuickJS bindings and uses Micro QuickJS's `js_` snake_case names.
+
+Name a function for what it does, and reserve `tick()` for one kind of function:
+
+- `tick()` is called once per loop iteration, returns nothing, takes at most the current time, and changes only its component's own state or performs its component's own operations.
+- A function that answers a question about its component, and changes nothing, is named as the question, such as `isNoteOff(message)` or `hasReceiver()`.
+- A function that changes its component's state and returns a result is named for the result, with a verb that shows the change, such as `takeDueEvent(now)` or `nextMessage(...)`. In C++, mark it `[[nodiscard]]`, because a discarded result is lost. Keep the change and the result in one function when the caller must act on the result.
+- A function that acts on another component's data is named for what it does with the data, such as `check(status)` or `follow(clock)`.
+
+### Types
+
+- Use fixed-width types such as `int16_t` and `uint32_t` instead of platform-dependent types such as `short` and `long`.
+- In C, declare structs as `struct foo {}`. Use `typedef` only when it is necessary.
+- Use 32-bit `float` for audio samples. Use `double` in the audio path only when `float` cannot meet a specific quality requirement.
+
+### C modules
+
+A C module has a header in `include/` and a source file in `src/`, such as `include/midi-parser.h` and `src/midi-parser.c`.
+
+- Stateless functions do not keep state or allocate memory.
+- A stateful object keeps its state in a struct with an UpperCamelCase name, such as `struct sig_MidiParser`. The caller allocates the struct. The object's `_init(self, ...)` function zeroes the state and stores configuration, and does not allocate memory. The object's other functions update the state.
+
+#### Inline functions
+
+Define small stateless functions, and the small functions of stateful objects, as inline so that the compiler can inline calls to them from any file. For a module with the header `include/foo.h` and the source file `src/foo.c`:
+
+1. Declare the function with `inline` in `include/foo.h`, above the banner comment that marks the inline definitions.
+2. Define the function body with `inline` in `include/foo.h`, below the banner. Every function definition follows every declaration, so a function can call any declared function.
+3. Declare the function with `extern inline`, without a body, in `src/foo.c`.
+
+The `extern inline` declaration makes `src/foo.c` contain the function's only external definition. Callers use the external definition when the compiler does not inline a call, such as at `-O0`. No other file may declare an inline function with `extern`.
+
+Every declaration of an inline function in the header must include `inline`. If one declaration omits it, every file that includes the header contains an external definition, and linking fails with duplicate symbols.
+
+C and C++ files both include these headers, so an inline function's body must compile as both C11 and C++20:
+
+- Do not rely on implicit conversion from `void*`. C++ does not convert it implicitly.
+- Refer only to functions, objects, and macros provided by the header. C does not allow an inline definition to refer to an identifier declared `static`, so define constants that are used by inline functions as macros or enumeration constants.
+- Do not define `static` variables.
+
+Larger functions, and helpers called only from `src/foo.c`, can instead have a plain declaration in `include/foo.h` and an `extern inline` definition in `src/foo.c`. The compiler can then inline them within `src/foo.c` only.
+
+This pattern requires C99 or later inline semantics. Do not compile with `-std=gnu89` or `-fgnu89-inline`.
+
+### Micro QuickJS bindings
+
+Micro QuickJS's garbage collector moves objects whenever the engine allocates, which is described in [Memory handling](lib/mquickjs/README.md#memory-handling). Treat any API call as able to allocate unless `lib/mquickjs/mquickjs.h` says otherwise.
+
+- Do not keep a `JSValue` in a C variable across a call that can allocate. Register it with `JS_PushGCRef`, and release registrations with `JS_PopGCRef` in the reverse order.
+- In a C function that JavaScript calls, read each argument from `argv` when it is needed, instead of copying it. The engine updates `argv` when objects move.
+- Use a string from `JS_ToCStringLen` or `JS_ToCString` before the next call that can allocate.
+- Call JavaScript functions through `JSEngine::applyFn`, which registers its arguments and reports uncaught exceptions.
+- Check each API result with `JS_IsException`. A C function that JavaScript calls returns `JS_EXCEPTION` to pass an error on.
+
+### Comments
+
+- Write comments with `//`. Use `/* ... */` only for a comment inside an expression, such as `(1u << 24) /* FZ */`.
+- Put a comment on the line above the declaration or statement it describes. Do not use trailing comments.
+- Do not add section-header comments. A blank line is enough to separate functions. The one exception is the banner in a C module's header that marks where the inline function definitions begin.
+
+Write only the comments that are allowed by [Documentation](#documentation).
+
+## Constraints in code
+
+In C and C++, express calling rules in the code where practical. Write a doc comment only for a constraint that cannot be expressed in code. An execution context is the situation that code runs in: a core, the main loop, an interrupt handler, or TinyUSB's callbacks.
+
+- Components declare what they need from other components as role types ("views" of components that provide a partial or use-specific subset of a component's functionality), values, or references to whole components that they use broadly. A component never depends on which components use it.
+- A role type is a small struct of callbacks or function pointers, defined in its own header and named for its role in the domain, such as `MidiOutput`, rather than for a mechanism.
+- The application builds each role from the component that provides the required functionality. That component never includes the role's header. A role for one execution context is built only from that context's struct.
+- `init()` initializes a component from configuration, hardware, and dependencies. An initialization function stores dependencies without calling them, and does not call other components. It may return a value produced during initialization, such as the board's ID, which a dependent component takes in its own `init()` function.
+- Start-up is the point where dependencies are injected. Every component is initialized before any component is started. Start-up launches cores, starts the USB stacks, and starts timers. Components call each other only after start-up is complete. Start-up itself may use a component once the component is initialized.
+- Declare each subsystem's components and roles in one struct, bound at compile time.
+- When more than one execution context uses something, such as a queue between the cores or a component called by both an interrupt handler and the main loop, give it one nested struct for each context, named for the context, with only that context's operations. Store each struct once, pass it by reference, and give each context's entry function only its own structs. Delete the copy constructor of a struct that contains a queue's reader or writer, or whose functions are bound as callbacks.
+- Keep components statically allocated, with public members, and add no templates for these rules.
+
+## Documentation
+
+Write only these:
+
+- The commands needed to build, flash, and use the firmware, each with a one-clause lead-in.
+- Doc comments for constraints that cannot be expressed in code, as described in [Constraints in code](#constraints-in-code). Examples include values that must match another component, hardware limits, lifetimes, the context of an entry point that cannot take parameters, such as an interrupt handler or a TinyUSB callback, and intended behaviour that looks like a bug. Use one sentence for each.
+- A one-line unit note, such as `// Microseconds.`, where a name does not make the unit obvious.
+
+Do not write doc comments or documentation that describe how code works or what it does, even where neighbouring declarations have them. Keep the firmware's architecture out of this repository's documentation.
+
+## Writing documents and comments
+
+Describe how things work now and what to do. When you revise a document or comment, replace the old wording instead of describing what changed. Do not write "This replaces the earlier approach" or "Previously this section said X." Leave comparisons with earlier designs out of READMEs, plans, specs, and comments. Decision records such as ADRs, changelogs, and postmortems may discuss earlier choices.
+
+Explain the reason for an implementation only when the reason is a constraint. Discuss alternatives with the developer while a decision is open.
+
+- Use concrete nouns and verbs, such as "includes" rather than "carries" and "provides" rather than "exposes". Keep technical terms that make the meaning clearer.
+- Delete sentences that repeat a heading, command, or nearby explanation. Delete comments that restate the next line of code.
+- Put prerequisites before commands. Say where to run each command and what each argument or environment variable selects. Put each step of a multi-step procedure in its own code block. Check paths and examples against the implementation.
+- Do not put comments in console examples. Describe the command in the sentence before its code block.
+- Distinguish what is intended from what has been tested. A successful build does not show that the firmware works.
+- Explain each thing in one place, and link to it from elsewhere.
+- Use the serial comma: "words, images, and credits."
+- In Markdown files, GitHub issues, pull request descriptions, and comments, put each paragraph and each list item on a single line. Do not wrap lines at a fixed width. Reflow an existing wrapped paragraph only when you revise it.
+- Use only ASCII characters in documentation and code comments. Write "section", "by", "->", and "--" instead of symbols such as `§`, `×`, `→`, and `—`.
+
+### Sentence structure
+
+Start a sentence with the actor and its verb. The actor is the component, program, or person that acts, never a condition, measurement, or data structure. Put a condition in an "if" or "when" clause, which may come first. Use the passive voice only when the actor is unknown or unimportant, or when the thing acted on is the topic. Refer to other documents in the passive voice: "which is described in [Generating the Micro QuickJS Headers]", not "which [Generating the Micro QuickJS Headers] describes." Keep sentences short. Define each term in its own sentence, and avoid long chains of qualifications.
+
+- Not "A full buffer triggers a chunk callback," but "When the SysEx buffer is full and another byte arrives, the parser passes the buffer's contents to the chunk callback."
+- Not "Unmounted ports drop writes," but "If the USB device port is not mounted, its `write()` function discards the bytes without counting them as dropped."
+
+### Describing code
+
+Describe what code does for a reader who has not seen it, not how it is written. Reread each description without the code open, and rewrite any phrase that only makes sense with it open.
+
+- Say what a value means, not the name of the variable that contains it. Not "the parser's `runningStatusByte`," but "the status byte of the most recent channel message."
+- Give each condition or consequence its own sentence, rather than chaining a function's checks in the order it runs them. Not "It dispatches realtime bytes immediately and drops data bytes without a running status," but "The parser passes each realtime byte to the message callback as soon as it arrives. Data bytes that arrive when there is no running status are discarded."
+- Pair each action with what causes it. Not "The parser starts or ends SysEx messages," but "The parser starts a SysEx message when it receives `0xF0`, and ends it when it receives End of Exclusive or another non-realtime status byte."
+
+### Word choice
+
+- Avoid jargon such as "load-bearing". Use a plain word such as "essential", or state the consequence.
+- Use "codec" only for audio, video, image, or similar media formats.
+- Avoid "owns", "owned by", and "ownership", except for memory ownership in languages that define it, such as Rust, and for money, property, and rights such as copyright. Use the verb that describes the relationship, such as contains, declares, defines, runs, handles, decides, or is responsible for.
+- Do not use "holds" or "carries" to mean "contains". Use "contains" or a more specific verb.
+- Do not use "hand-off" as a noun. Name the thing, such as a channel or a queue, or use the verb "hand off".
+
+## Git
+
+Leave staging and committing to the developer unless they ask. When you stage, name each path. Do not run `git add -A` or stage files broadly.
+
+When the developer asks for a commit, use the commit message they provide. Do not write commit messages, even when asked to.
+
+Check moves and renames with read-only commands such as `git status`, `git diff`, and `ls`. If the index must record a rename, such as a moved directory or a submodule, stage only that path and tell the developer.
