@@ -23,14 +23,18 @@ UARTMidiPort uartMidiPort;
 USBMidiDevicePort usbDevice;
 USBMidiHostPort usbHost;
 JSEngine<8192> js;
-const char* src = "function onMIDI(msg) {console.log(msg.type, msg.note, msg.velocity);}";
+const char* src = "function onMIDI(msg) {console.log('JS:', msg.type, msg.note, msg.velocity); sendMIDINote(msg);}";
 
-void handleMIDINoteMessage(uint8_t* message) {
+void handleMIDINoteMessage(uint8_t* message, size_t size) {
+    if (size != 3) {
+        return;
+    }
+
     uint8_t status = message[0];
     uint8_t noteNum = message[1];
     uint8_t velocity = message[2];
 
-    if (sig_MIDI_MESSAGE_TYPE(status == sig_MIDI_STATUS_NOTE_ON) &&
+    if (sig_MIDI_MESSAGE_TYPE(status) == sig_MIDI_STATUS_NOTE_ON &&
         velocity > 0) {
         noteLED.on();
 
@@ -38,7 +42,7 @@ void handleMIDINoteMessage(uint8_t* message) {
             JSMidi::noteOn(js.ctx, sig_MIDI_CHANNEL(status), noteNum, velocity)
         };
 
-        js.applyFn("onMIDI", args, 1);
+        js.applyFn("onMIDI", args);
     } else if (sig_MidiParser_isNoteOff(message)) {
         noteLED.off();
 
@@ -46,7 +50,7 @@ void handleMIDINoteMessage(uint8_t* message) {
             JSMidi::noteOff(js.ctx, sig_MIDI_CHANNEL(status), noteNum, velocity)
         };
 
-        js.applyFn("onMIDI", args, 1);
+        js.applyFn("onMIDI", args);
     }
 }
 
@@ -54,7 +58,7 @@ void writeMessageFromUART(uint8_t* message, size_t size,
     void* userData) {
     (void) userData;
 
-    handleMIDINoteMessage(message);
+    handleMIDINoteMessage(message, size);
 
     // Write to all output ports.
     uartMidiPort.write(message, size);
@@ -66,7 +70,7 @@ void writeMessageFromUSBDevice(uint8_t* message, size_t size,
     void* userData) {
     (void) userData;
 
-    handleMIDINoteMessage(message);
+    handleMIDINoteMessage(message, size);
 
     // Only write to the UART and USB host port;
     // don't echo the message back to the USB device port.
@@ -78,7 +82,7 @@ void writeMessageFromUSBHost(uint8_t* message, size_t size,
     void* userData) {
     (void) userData;
 
-    handleMIDINoteMessage(message);
+    handleMIDINoteMessage(message, size);
 
     // Only write to the UART and USB device port;
     // don't echo the message back to the USB host port.

@@ -20,33 +20,63 @@ public:
         size_t size,
         const char* fileName = "unknown",
         int flags = 0) {
-        return JS_Eval(ctx, src, size, fileName, flags);
+        return reportIfException(JS_Eval(ctx, src, size, fileName, flags));
     }
 
-    JSValue applyFn(const char* fnName, JSValue* args, size_t numArgs, JSValue thiz = JS_NULL, int flags = 1) {
-        // TODO: error handling:
-        // - invalid property name
-        // - property isn't a function
-        // - stack can't accommodate the call
-        // - invalid args, numArgs, thiz
-        JSValue togo = JS_UNDEFINED;
-
-        JSValue global = JS_GetGlobalObject(ctx);
-        JSValue func = JS_GetPropertyStr(ctx, global, fnName);
-
-        if (JS_IsFunction(ctx, func)) {
-            if (!JS_StackCheck(ctx, numArgs + 2)) {
-                // Function call stack order:
-                // args, func, this
-                for (size_t i = 0; i < numArgs; i++) {
-                    JS_PushArg(ctx, args[i]);
-                }
-                JS_PushArg(ctx, func);
-                JS_PushArg(ctx, thiz);
-                togo = JS_Call(ctx, flags);
+    // All arguments must have been created since the engine last allocated because objects move when it allocates.
+    // TODO: Decide whether calling a missing function should be reported.
+    template <size_t numArgs>
+    JSValue applyFn(const char* fnName, JSValue (&args)[numArgs],
+        JSValue thiz = JS_NULL) {
+        for (size_t i = 0; i < numArgs; i++) {
+            if (JS_IsException(args[i])) {
+                return reportIfException(args[i]);
             }
         }
 
-        return togo;
+        JSGCRef refs[numArgs + 2];
+        for (size_t i = 0; i < numArgs; i++) {
+            *JS_PushGCRef(ctx, &refs[i]) = args[i];
+        }
+        *JS_PushGCRef(ctx, &refs[numArgs]) = thiz;
+        JSValue* func = JS_PushGCRef(ctx, &refs[numArgs + 1]);
+        *func = JS_GetPropertyStr(ctx, JS_GetGlobalObject(ctx), fnName);
+
+        JSValue result = JS_UNDEFINED;
+        if (JS_IsException(*func)) {
+            result = JS_EXCEPTION;
+        } else if (JS_IsFunction(ctx, *func)) {
+            result = call(refs, numArgs, &refs[numArgs], &refs[numArgs + 1]);
+        }
+
+        for (size_t i = numArgs + 2; i > 0; i--) {
+            JS_PopGCRef(ctx, &refs[i - 1]);
+        }
+
+        return reportIfException(result);
+    }
+
+    // All refs must be registered with JS_PushGCRef.
+    JSValue call(JSGCRef* args, size_t numArgs, JSGCRef* thiz, JSGCRef* func) {
+        if (JS_StackCheck(ctx, numArgs + 2)) {
+            return JS_EXCEPTION;
+        }
+
+        for (size_t i = numArgs; i > 0; i--) {
+            JS_PushArg(ctx, args[i - 1].val);
+        }
+        JS_PushArg(ctx, func->val);
+        JS_PushArg(ctx, thiz->val);
+
+        return JS_Call(ctx, (int) numArgs);
+    }
+
+    JSValue reportIfException(JSValue result) {
+        if (JS_IsException(result)) {
+            JS_PrintValueF(ctx, JS_GetException(ctx), JS_DUMP_LONG);
+            js_log_func(nullptr, "\n", 1);
+        }
+
+        return result;
     }
 };

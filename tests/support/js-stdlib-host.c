@@ -1,0 +1,96 @@
+#include <stddef.h>
+#include <string.h>
+#include "js-stdlib.h"
+#include "js-log.h"
+
+#define LOG_SIZE 4096
+
+static char logText[LOG_SIZE];
+static size_t logLength;
+
+void jsLog_clear(void) {
+    logLength = 0;
+    logText[0] = '\0';
+}
+
+const char* jsLog_text(void) {
+    return logText;
+}
+
+static void appendToLog(const void* buf, size_t size) {
+    size_t space = LOG_SIZE - 1 - logLength;
+    size_t length = size < space ? size : space;
+    memcpy(logText + logLength, buf, length);
+    logLength += length;
+    logText[logLength] = '\0';
+}
+
+void js_log_func(void* opaque, const void* buf, size_t buf_len) {
+    (void) opaque;
+    appendToLog(buf, buf_len);
+}
+
+static JSValue js_print(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val;
+
+    for (int i = 0; i < argc; i++) {
+        if (i > 0) {
+            appendToLog(" ", 1);
+        }
+
+        JSCStringBuf buf;
+        size_t length;
+        const char* str = JS_ToCStringLen(ctx, &length, argv[i], &buf);
+        if (str == NULL) {
+            return JS_EXCEPTION;
+        }
+        appendToLog(str, length);
+    }
+    appendToLog("\n", 1);
+
+    return JS_UNDEFINED;
+}
+
+static JSValue js_gc(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val; (void) argc; (void) argv;
+    JS_GC(ctx);
+    return JS_UNDEFINED;
+}
+
+static JSValue js_date_now(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val; (void) argc; (void) argv;
+    return JS_NewInt32(ctx, 0);
+}
+
+static JSValue js_performance_now(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val; (void) argc; (void) argv;
+    return JS_NewInt32(ctx, 0);
+}
+
+static JSValue unavailable(JSContext* ctx) {
+    return JS_ThrowInternalError(ctx, "not available in the host tests");
+}
+
+static JSValue js_load(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val; (void) argc; (void) argv;
+    return unavailable(ctx);
+}
+
+static JSValue js_setTimeout(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val; (void) argc; (void) argv;
+    return unavailable(ctx);
+}
+
+static JSValue js_clearTimeout(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val; (void) argc; (void) argv;
+    return unavailable(ctx);
+}
+
+#include "mqjs_stdlib.h"

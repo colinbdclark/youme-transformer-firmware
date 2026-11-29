@@ -64,7 +64,7 @@ Implement functionality test-first. Write one test at a time, watch it fail, and
 
 The host tests use the Unity framework in `lib/unity`. Each `tests/test-*.c` or `tests/test-*.cpp` file builds into its own test program, with its own `main()`. Add the source files under test to the `firmware-host` library in `tests/CMakeLists.txt`. Keep code that needs tests separate from code that calls the Pico SDK or TinyUSB, so that it builds on the host.
 
-Code that calls Micro QuickJS builds on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation, so a test fails if code uses a `JSValue` after its object moves. The firmware's standard library calls TinyUSB, so the host tests use Micro QuickJS's own standard library instead. `jsLog_text()`, which is declared in `tests/support/js-log.h`, returns the text that the engine and `console.log` have written since the last `jsLog_clear()`.
+Code that calls Micro QuickJS builds on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation, so a test fails if code uses a `JSValue` after its object moves. `src/js-stdlib.c` calls TinyUSB and the Pico SDK, so the host tests use the standard library of Micro QuickJS's `mqjs` REPL instead of the firmware's, and JavaScript in the tests cannot call firmware functions such as `sendMIDINote()`. `jsLog_text()`, which is declared in `tests/support/js-log.h`, returns the text that the engine and `console.log` have written since the last `jsLog_clear()`.
 
 ### Test procedure
 

@@ -368,6 +368,9 @@ static const JSPropDef js_global_object[] = {
     // Maybe with Pico alarms?
     // JS_CFUNC_DEF("setTimeout", 2, js_setTimeout),
     // JS_CFUNC_DEF("clearTimeout", 1, js_clearTimeout),
+
+    JS_CFUNC_DEF("sendMIDINote", 1, js_sendMIDINote),
+
     JS_PROP_END,
 };
 

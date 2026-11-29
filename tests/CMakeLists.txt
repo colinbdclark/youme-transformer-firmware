@@ -1,0 +1,106 @@
+cmake_minimum_required(VERSION 3.13)
+
+project(youme-transformer-tests LANGUAGES C CXX)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+enable_testing()
+
+set(REPOSITORY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
+set(MQUICKJS_DIR ${REPOSITORY_DIR}/lib/mquickjs)
+set(GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
+
+if(NOT EXISTS ${REPOSITORY_DIR}/lib/unity/CMakeLists.txt)
+    message(FATAL_ERROR
+        "Unity is missing. Try: git submodule update --init lib/unity")
+endif()
+
+add_subdirectory(${REPOSITORY_DIR}/lib/unity unity)
+
+set(TEST_COMPILE_OPTIONS -Wall -Wextra -Wpedantic)
+set(TEST_LINK_OPTIONS)
+set(MQUICKJS_COMPILE_OPTIONS -w)
+
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    list(APPEND TEST_COMPILE_OPTIONS
+        -fsanitize=address,undefined -fno-sanitize-recover=all)
+    list(APPEND TEST_LINK_OPTIONS -fsanitize=address,undefined)
+    # The UndefinedBehaviorSanitizer rejects Micro QuickJS's offsetof macro, so build Micro QuickJS with only AddressSanitizer.
+    list(APPEND MQUICKJS_COMPILE_OPTIONS -fsanitize=address)
+endif()
+
+# Use the standard library from Micro QuickJS' mqjs REPL because the firmware's src/js-stdlib.c calls TinyUSB and the Pico SDK, which won't work on the host.
+add_executable(mqjs-stdlib-generator
+    ${MQUICKJS_DIR}/mqjs_stdlib.c
+    ${MQUICKJS_DIR}/mquickjs_build.c
+    ${MQUICKJS_DIR}/cutils.c
+)
+target_include_directories(mqjs-stdlib-generator PRIVATE ${MQUICKJS_DIR})
+target_compile_definitions(mqjs-stdlib-generator PRIVATE _GNU_SOURCE)
+target_compile_options(mqjs-stdlib-generator PRIVATE -w)
+
+add_custom_command(
+    OUTPUT ${GENERATED_DIR}/mquickjs_atom.h
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GENERATED_DIR}
+    COMMAND mqjs-stdlib-generator -a > ${GENERATED_DIR}/mquickjs_atom.h
+    DEPENDS mqjs-stdlib-generator
+    VERBATIM
+)
+
+add_custom_command(
+    OUTPUT ${GENERATED_DIR}/mqjs_stdlib.h
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GENERATED_DIR}
+    COMMAND mqjs-stdlib-generator > ${GENERATED_DIR}/mqjs_stdlib.h
+    DEPENDS mqjs-stdlib-generator
+    VERBATIM
+)
+
+add_library(mquickjs-host STATIC
+    ${MQUICKJS_DIR}/mquickjs.c
+    ${MQUICKJS_DIR}/dtoa.c
+    ${MQUICKJS_DIR}/libm.c
+    ${MQUICKJS_DIR}/cutils.c
+    ${GENERATED_DIR}/mquickjs_atom.h
+)
+target_include_directories(mquickjs-host
+    PUBLIC ${MQUICKJS_DIR}
+    PRIVATE ${GENERATED_DIR}
+)
+# DEBUG_GC moves every object at each allocation, which the tests rely on to catch a JSValue used after its object moves.
+target_compile_definitions(mquickjs-host PRIVATE DEBUG_GC _GNU_SOURCE)
+target_compile_options(mquickjs-host PRIVATE ${MQUICKJS_COMPILE_OPTIONS})
+
+add_library(js-stdlib-host STATIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/support/js-stdlib-host.c
+    ${GENERATED_DIR}/mqjs_stdlib.h
+)
+target_include_directories(js-stdlib-host
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/support
+    PRIVATE ${REPOSITORY_DIR}/include ${GENERATED_DIR}
+)
+target_compile_options(js-stdlib-host PRIVATE ${MQUICKJS_COMPILE_OPTIONS})
+target_link_libraries(js-stdlib-host PUBLIC mquickjs-host)
+
+add_library(firmware-host STATIC
+    ${REPOSITORY_DIR}/src/midi-parser.c
+)
+target_include_directories(firmware-host PUBLIC ${REPOSITORY_DIR}/include)
+target_compile_options(firmware-host PRIVATE ${TEST_COMPILE_OPTIONS})
+target_link_libraries(firmware-host PUBLIC js-stdlib-host)
+
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/test-*.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/test-*.cpp
+)
+
+foreach(TEST_SOURCE ${TEST_SOURCES})
+    get_filename_component(TEST_NAME ${TEST_SOURCE} NAME_WE)
+    add_executable(${TEST_NAME} ${TEST_SOURCE})
+    target_compile_options(${TEST_NAME} PRIVATE ${TEST_COMPILE_OPTIONS})
+    target_link_options(${TEST_NAME} PRIVATE ${TEST_LINK_OPTIONS})
+    target_link_libraries(${TEST_NAME} PRIVATE firmware-host unity::framework)
+    add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
+endforeach()
