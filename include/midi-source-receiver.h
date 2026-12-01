@@ -5,7 +5,7 @@
 
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t
-#include "midi-parser.h"
+#include "signaletic-midi-parser.h"
 #include "midi-receiver.h"
 #include "midi-source.h"
 

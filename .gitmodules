@@ -19,3 +19,6 @@
 [submodule "lib/unity"]
 	path = lib/unity
 	url = https://github.com/ThrowTheSwitch/Unity.git
+[submodule "lib/signaletic-midi-parser"]
+	path = lib/signaletic-midi-parser
+	url = https://github.com/lichen-community-systems/signaletic-midi-parser.git

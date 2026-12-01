@@ -5,9 +5,9 @@
 #include <cstdint> // uint8_t
 #include <cstring> // memset
 #include <unity.h>
+#include "signaletic-midi-parser.h"
 #include "fake-midi-output.h"
 #include "midi-merger.h"
-#include "midi-parser.h"
 #include "midi-receiver.h"
 #include "midi-source.h"
 #include "usb-midi-host-inputs.h"

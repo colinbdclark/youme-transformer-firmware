@@ -5,7 +5,7 @@
 
 #include <cstdint> // uint8_t
 #include <unity.h>
-#include "midi-parser.h"
+#include "signaletic-midi-parser.h"
 
 #define SYSEX_CHUNK_SIZE 4
 

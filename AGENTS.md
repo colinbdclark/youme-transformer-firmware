@@ -79,7 +79,7 @@ When every host test passes, compile the firmware.
 
 ## Third-party and generated code
 
-Each directory in `lib/` is a third-party submodule. Do not change files in `lib/`.
+Each directory in `lib/` is a third-party submodule. Do not change files in `lib/`. To change the MIDI parser, change it in the signaletic-midi-parser repository first, and then update `lib/signaletic-midi-parser`.
 
 The CMake build generates `include/js-stdlib-table.h` and `include/mquickjs_atom.h`. Do not edit them. To change the JavaScript standard library, edit `src/code-generation/generate-js-stdlib.c` and run the build.
 
@@ -98,7 +98,6 @@ New code should match the style of the existing code. Where existing code does n
 
 - Do not encode units in identifier names. Name a variable `timeout`, not `timeoutMs`, and give its unit in a unit note, as described in [Documentation](#documentation).
 - In C++, name types in UpperCamelCase, and functions and variables in lowerCamelCase.
-- The MIDI parser follows Signaletic's naming. Prefix every public function, struct, enum, and macro in `midi-parser.h` with `sig_`.
 - `src/js-stdlib.c` implements Micro QuickJS bindings and uses Micro QuickJS's `js_` snake_case names.
 
 Name a function for what it does, and reserve `tick()` for one kind of function:
@@ -118,15 +117,15 @@ Name a function for what it does, and reserve `tick()` for one kind of function:
 
 ### Includes
 
-- Include the header for each definition a file uses instead of relying on transitive includes. A source file may rely on the headers included by its own header file, such as `src/midi-parser.c` on `include/midi-parser.h`. A library's umbrella header, such as `tusb.h` or `pico/stdlib.h`, counts as declaring the library's definitions. C++ files include Micro QuickJS through `js-stdlib.h`.
+- Include the header for each definition a file uses instead of relying on transitive includes. A source file may rely on the headers included by its own header file, such as `src/js-stdlib.c` on `include/js-stdlib.h`. A library's umbrella header, such as `tusb.h` or `pico/stdlib.h`, counts as declaring the library's definitions. C++ files include Micro QuickJS through `js-stdlib.h`.
 - Follow each standard library `#include` with a comment on the same line that lists the definitions the file uses from it, such as `#include <cstdint> // uint8_t, SIZE_MAX`.
 
 ### C modules
 
-A C module has a header in `include/` and a source file in `src/`, such as `include/midi-parser.h` and `src/midi-parser.c`.
+A C module has a header in `include/` and a source file in `src/`, such as `include/js-stdlib.h` and `src/js-stdlib.c`.
 
 - Stateless functions do not keep state or allocate memory.
-- A stateful object keeps its state in a struct with an UpperCamelCase name, such as `struct sig_MidiParser`. The caller allocates the struct. The object's `_init(self, ...)` function zeroes the state and stores configuration, and does not allocate memory. The object's other functions update the state.
+- A stateful object keeps its state in a struct with an UpperCamelCase name, such as `struct sig_MidiParser` in `lib/signaletic-midi-parser`. The caller allocates the struct. The object's `_init(self, ...)` function zeroes the state and stores configuration, and does not allocate memory. The object's other functions update the state.
 
 #### Inline functions
 
@@ -217,7 +216,7 @@ Explain the reason for an implementation only when the reason is a constraint. D
 
 ### Sentence structure
 
-Start a sentence with the actor and its verb. The actor is the component, program, or person that acts, never a condition, measurement, or data structure. Put a condition in an "if" or "when" clause, which may come first. Use the passive voice only when the actor is unknown or unimportant, or when the thing acted on is the topic. Refer to other documents in the passive voice: "which is described in [Generating the Micro QuickJS Headers]", not "which [Generating the Micro QuickJS Headers] describes." Keep sentences short. Define each term in its own sentence, and avoid long chains of qualifications.
+Ascribe an action only to the component, program, or person that performs it, never to a condition, measurement, or data structure. Put a condition in an "if" or "when" clause, which may come first. Refer to other documents in the passive voice: "which is described in [Generating the Micro QuickJS Headers]", not "which [Generating the Micro QuickJS Headers] describes." Keep sentences short. Define each term in its own sentence, and avoid long chains of qualifications.
 
 - Not "A full buffer triggers a chunk callback," but "When the SysEx buffer is full and another byte arrives, the parser passes the buffer's contents to the chunk callback."
 - Not "Unmounted ports drop writes," but "If the USB device port is not mounted, its `write()` function discards the bytes without counting them as dropped."

@@ -34,6 +34,7 @@ pico_sdk_init()
 
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/midi_uart_lib)
 add_subdirectory(${PICO_PIO_USB_PATH})
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/signaletic-midi-parser)
 
 set(MQUICKJS_PATH ${CMAKE_CURRENT_LIST_DIR}/lib/mquickjs)
 
@@ -98,7 +99,6 @@ set(SOURCE_FILES
     src/usb-midi-host-port.cpp
     src/usb-midi-device-port.cpp
     src/usb_descriptors.c
-    src/midi-parser.c
     src/js-stdlib.c
 )
 
@@ -124,6 +124,7 @@ target_link_libraries(${NAME}
     tinyusb_device
     tinyusb_host
     mquickjs
+    signaletic_midi_parser
 )
 
 target_compile_definitions(${NAME} PRIVATE PIO_USB_USE_TINYUSB)

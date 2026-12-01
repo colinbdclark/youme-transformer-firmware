@@ -4,8 +4,8 @@
 #include <cstdint> // uint8_t
 #include <cstring> // size_t, memcpy
 #include <unity.h>
+#include "signaletic-midi-parser.h"
 #include "midi-input.h"
-#include "midi-parser.h"
 #include "midi-receiver.h"
 
 #define SYSEX_BUFFER_SIZE 4

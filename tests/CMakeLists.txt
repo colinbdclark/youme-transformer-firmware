@@ -82,12 +82,12 @@ target_include_directories(js-stdlib-host
 target_compile_options(js-stdlib-host PRIVATE ${TEST_COMPILE_OPTIONS})
 target_link_libraries(js-stdlib-host PUBLIC mquickjs-host)
 
-add_library(firmware-host STATIC
-    ${REPOSITORY_DIR}/src/midi-parser.c
-)
-target_include_directories(firmware-host PUBLIC ${REPOSITORY_DIR}/include)
-target_compile_options(firmware-host PRIVATE ${TEST_COMPILE_OPTIONS})
-target_link_libraries(firmware-host PUBLIC js-stdlib-host)
+add_subdirectory(${REPOSITORY_DIR}/lib/signaletic-midi-parser signaletic-midi-parser)
+target_compile_options(signaletic_midi_parser PRIVATE ${TEST_COMPILE_OPTIONS})
+
+add_library(firmware-host INTERFACE)
+target_include_directories(firmware-host INTERFACE ${REPOSITORY_DIR}/include)
+target_link_libraries(firmware-host INTERFACE js-stdlib-host signaletic_midi_parser)
 
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/test-*.c

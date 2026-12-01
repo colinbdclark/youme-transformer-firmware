@@ -4,7 +4,7 @@
 #pragma once
 
 #include <cstddef> // size_t
-#include "midi-parser.h"
+#include "signaletic-midi-parser.h"
 
 struct MidiReceiver : sig_MidiParser_Callbacks {
     bool (*hasRoomToParse)(const MidiReceiver* self, size_t numInputBytes,

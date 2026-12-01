@@ -5,7 +5,7 @@
 
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t
-#include "midi-parser.h"
+#include "signaletic-midi-parser.h"
 
 struct USBMidiPacket {
     // USB MIDI 1.0 code index numbers.

@@ -4,10 +4,10 @@
 #include <cstdint> // uint8_t
 #include <cstring> // memset
 #include <unity.h>
+#include "signaletic-midi-parser.h"
 #include "fake-midi-output.h"
 #include "midi-merger.h"
 #include "midi-parser-support.h"
-#include "midi-parser.h"
 #include "midi-source.h"
 #include "midi-source-receiver.h"
 
