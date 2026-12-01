@@ -12,9 +12,8 @@
  * Copyright (c) 2017-2025 Charlie Gordon
  */
 
-#include <math.h>
-#include <stdio.h>
-#include <string.h>
+#include <math.h> // NAN, INFINITY
+#include <stddef.h> // NULL
 
 #include "mquickjs_build.h"
 
@@ -65,9 +64,9 @@ static const JSPropDef js_number[] = {
     JS_CFUNC_DEF("parseFloat", 1, js_number_parseFloat),
     JS_PROP_DOUBLE_DEF("MAX_VALUE", 1.7976931348623157e+308, 0),
     JS_PROP_DOUBLE_DEF("MIN_VALUE", 5e-324, 0),
-    JS_PROP_DOUBLE_DEF("NaN", NAN, 0),
-    JS_PROP_DOUBLE_DEF("NEGATIVE_INFINITY", -INFINITY, 0),
-    JS_PROP_DOUBLE_DEF("POSITIVE_INFINITY", INFINITY, 0),
+    JS_PROP_DOUBLE_DEF("NaN", (double) NAN, 0),
+    JS_PROP_DOUBLE_DEF("NEGATIVE_INFINITY", (double) -INFINITY, 0),
+    JS_PROP_DOUBLE_DEF("POSITIVE_INFINITY", (double) INFINITY, 0),
     JS_PROP_DOUBLE_DEF("EPSILON", 2.220446049250313e-16, 0),
     JS_PROP_DOUBLE_DEF("MAX_SAFE_INTEGER", 9007199254740991.0, 0),
     JS_PROP_DOUBLE_DEF("MIN_SAFE_INTEGER", -9007199254740991.0, 0),
@@ -316,6 +315,14 @@ static const JSPropDef js_performance[] = {
 static const JSClassDef js_performance_obj =
     JS_OBJECT_DEF("Performance", js_performance);
 
+static const JSPropDef js_midi_output[] = {
+    JS_CFUNC_DEF("send", 1, js_midiOutput_send),
+    JS_PROP_END,
+};
+
+static const JSClassDef js_midi_output_obj =
+    JS_OBJECT_DEF("MIDIOutput", js_midi_output);
+
 static const JSPropDef js_global_object[] = {
     JS_PROP_CLASS_DEF("Object", &js_object_class),
     JS_PROP_CLASS_DEF("Function", &js_function_class),
@@ -355,12 +362,13 @@ static const JSPropDef js_global_object[] = {
     JS_CFUNC_DEF("isFinite", 1, js_global_isFinite),
 
     JS_PROP_DOUBLE_DEF("Infinity", 1.0 / 0.0, 0),
-    JS_PROP_DOUBLE_DEF("NaN", NAN, 0),
+    JS_PROP_DOUBLE_DEF("NaN", (double) NAN, 0),
     JS_PROP_UNDEFINED_DEF("undefined", 0),
     JS_PROP_NULL_DEF("globalThis", 0),
 
     JS_PROP_CLASS_DEF("console", &js_console_obj),
     JS_PROP_CLASS_DEF("performance", &js_performance_obj),
+    JS_PROP_CLASS_DEF("midiOutput", &js_midi_output_obj),
     JS_CFUNC_DEF("print", 1, js_print),
     JS_CFUNC_DEF("gc", 0, js_gc),
 
@@ -368,8 +376,6 @@ static const JSPropDef js_global_object[] = {
     // Maybe with Pico alarms?
     // JS_CFUNC_DEF("setTimeout", 2, js_setTimeout),
     // JS_CFUNC_DEF("clearTimeout", 1, js_clearTimeout),
-
-    JS_CFUNC_DEF("sendMIDINote", 1, js_sendMIDINote),
 
     JS_PROP_END,
 };

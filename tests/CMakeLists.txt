@@ -20,7 +20,7 @@ endif()
 
 add_subdirectory(${REPOSITORY_DIR}/lib/unity unity)
 
-set(TEST_COMPILE_OPTIONS -Wall -Wextra -Wpedantic)
+set(TEST_COMPILE_OPTIONS -Wall -Wextra -Wpedantic -Wdouble-promotion -Wshadow -Wconversion -Wsign-conversion)
 set(TEST_LINK_OPTIONS)
 set(MQUICKJS_COMPILE_OPTIONS -w)
 
@@ -65,10 +65,8 @@ add_library(mquickjs-host STATIC
     ${MQUICKJS_DIR}/cutils.c
     ${GENERATED_DIR}/mquickjs_atom.h
 )
-target_include_directories(mquickjs-host
-    PUBLIC ${MQUICKJS_DIR}
-    PRIVATE ${GENERATED_DIR}
-)
+target_include_directories(mquickjs-host SYSTEM PUBLIC ${MQUICKJS_DIR})
+target_include_directories(mquickjs-host PRIVATE ${GENERATED_DIR})
 # DEBUG_GC moves every object at each allocation, which the tests rely on to catch a JSValue used after its object moves.
 target_compile_definitions(mquickjs-host PRIVATE DEBUG_GC _GNU_SOURCE)
 target_compile_options(mquickjs-host PRIVATE ${MQUICKJS_COMPILE_OPTIONS})
@@ -81,7 +79,7 @@ target_include_directories(js-stdlib-host
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/support
     PRIVATE ${REPOSITORY_DIR}/include ${GENERATED_DIR}
 )
-target_compile_options(js-stdlib-host PRIVATE ${MQUICKJS_COMPILE_OPTIONS})
+target_compile_options(js-stdlib-host PRIVATE ${TEST_COMPILE_OPTIONS})
 target_link_libraries(js-stdlib-host PUBLIC mquickjs-host)
 
 add_library(firmware-host STATIC

@@ -1,12 +1,11 @@
 #pragma once
 
-#include <stddef.h>
-#include <stdint.h>
+#include <stddef.h> // size_t
+#include <stdint.h> // uint8_t, uint32_t
 #include "js-stdlib.h"
 
 template <size_t heapSize>
-class JSEngine {
-public:
+struct JSEngine {
     JSContext* ctx;
     uint8_t heap[heapSize];
 
@@ -58,7 +57,7 @@ public:
 
     // All refs must be registered with JS_PushGCRef.
     JSValue call(JSGCRef* args, size_t numArgs, JSGCRef* thiz, JSGCRef* func) {
-        if (JS_StackCheck(ctx, numArgs + 2)) {
+        if (JS_StackCheck(ctx, (uint32_t) (numArgs + 2))) {
             return JS_EXCEPTION;
         }
 

@@ -1,15 +1,15 @@
 #pragma once
 
+#include <cstdint> // uint8_t
 #include "pico/stdlib.h"
 
-class LED {
-public:
+struct LED {
     uint8_t gpioPin;
     bool isOn;
 
-    void init(uint8_t gpioPin) {
-        this->gpioPin = gpioPin;
-        this->isOn = false;
+    void init(uint8_t pin) {
+        gpioPin = pin;
+        isOn = false;
 
         gpio_init(gpioPin);
         gpio_set_dir(gpioPin, GPIO_OUT);

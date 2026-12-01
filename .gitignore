@@ -3,3 +3,4 @@ build-docker/
 .cache/
 .direnv/
 .envrc.local
+plans/

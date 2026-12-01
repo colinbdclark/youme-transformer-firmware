@@ -1,46 +1,88 @@
 #pragma once
 
+#include <stddef.h> // size_t
+#include <stdint.h> // uint8_t, uint32_t
+#include <optional> // optional, nullopt
 #include "js-stdlib.h"
+#include "js-values.h"
 
-class JSMidi {
-public:
-    static JSValue note(JSContext* ctx,
-        const char* type,
-        uint8_t channel,
-        uint8_t noteNum, uint8_t velocity) {
-        JSGCRef objRef;
-        JSValue* obj = JS_PushGCRef(ctx, &objRef);
-        *obj = JS_NewObject(ctx);
+struct JSMidi {
+    static constexpr size_t SEND_BATCH_SIZE = 32;
 
-        bool succeeded = !JS_IsException(*obj) &&
-            setProperty(ctx, obj, "type", JS_NewString(ctx, type)) &&
-            setProperty(ctx, obj, "channel", JS_NewInt32(ctx, channel)) &&
-            setProperty(ctx, obj, "note", JS_NewInt32(ctx, noteNum)) &&
-            setProperty(ctx, obj, "velocity", JS_NewInt32(ctx, velocity));
+    static JSValue messageEvent(JSContext* ctx, const uint8_t* bytes,
+        size_t size, double timeStamp) {
+        JSGCRef eventRef;
+        JSValue* event = JS_PushGCRef(ctx, &eventRef);
+        *event = JS_NewObject(ctx);
 
-        JSValue result = JS_PopGCRef(ctx, &objRef);
+        bool succeeded = !JS_IsException(*event);
+        if (succeeded) {
+            succeeded = JSValues::setProperty(ctx, event, "data",
+                JSValues::newUint8Array(ctx, bytes, size));
+        }
+
+        if (succeeded) {
+            succeeded = JSValues::setProperty(ctx, event, "timeStamp",
+                JS_NewFloat64(ctx, timeStamp));
+        }
+
+        JSValue result = JS_PopGCRef(ctx, &eventRef);
 
         return succeeded ? result : JS_EXCEPTION;
     }
 
-    static JSValue noteOn(JSContext* ctx,
-        uint8_t channel,
-        uint8_t noteNum,
-        uint8_t velocity) {
-        return note(ctx, "noteOn", channel, noteNum, velocity);
+    static JSValue send(JSContext* ctx, int argc, JSValue* argv,
+        void (*write)(const uint8_t* bytes, size_t size)) {
+        if (argc < 1 || !JSValues::isArrayLike(ctx, argv[0])) {
+            return JS_ThrowTypeError(ctx, "%s",
+                "send() requires an array of bytes as its first argument");
+        }
+
+        uint32_t numElements = JSValues::arrayLength(ctx, argv[0]);
+        if (!containsOnlyBytes(ctx, argv, numElements)) {
+            return JS_ThrowTypeError(ctx, "%s",
+                "send() only accepts 8-bit bytes");
+        }
+
+        writeBytes(ctx, argv, numElements, write);
+
+        return JS_UNDEFINED;
     }
 
-    static JSValue noteOff(JSContext* ctx,
-        uint8_t channel,
-        uint8_t noteNum,
-        uint8_t velocity) {
-        return note(ctx, "noteOff", channel, noteNum, velocity);
+    static bool containsOnlyBytes(JSContext* ctx, JSValue* argv,
+        uint32_t numElements) {
+        for (uint32_t i = 0; i < numElements; i++) {
+            if (!readByte(ctx, argv, i)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
-    // obj must point to a value registered with JS_PushGCRef because setting a property can move the object.
-    static bool setProperty(JSContext* ctx, JSValue* obj, const char* key,
-        JSValue value) {
-        return !JS_IsException(value) &&
-            !JS_IsException(JS_SetPropertyStr(ctx, *obj, key, value));
+    static void writeBytes(JSContext* ctx, JSValue* argv, uint32_t numElements,
+        void (*write)(const uint8_t* bytes, size_t size)) {
+        uint8_t bytes[SEND_BATCH_SIZE];
+        size_t numBytes = 0;
+        for (uint32_t i = 0; i < numElements; i++) {
+            bytes[numBytes] = readByte(ctx, argv, i).value_or(0);
+            numBytes++;
+            if (numBytes == SEND_BATCH_SIZE || i == numElements - 1) {
+                write(bytes, numBytes);
+                numBytes = 0;
+            }
+        }
+    }
+
+    static std::optional<uint8_t> readByte(JSContext* ctx, JSValue* argv,
+        uint32_t index) {
+        JSValue element = JS_GetPropertyUint32(ctx, argv[0], index);
+        int value = 0;
+        if (!JS_IsInt(element) || JS_ToInt32(ctx, &value, element) != 0 ||
+            value < 0 || value > 255) {
+            return std::nullopt;
+        }
+
+        return (uint8_t) value;
     }
 };

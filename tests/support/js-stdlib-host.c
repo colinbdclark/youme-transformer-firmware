@@ -1,5 +1,5 @@
-#include <stddef.h>
-#include <string.h>
+#include <stddef.h> // size_t, NULL
+#include <string.h> // memcpy
 #include "js-stdlib.h"
 #include "js-log.h"
 
@@ -93,4 +93,9 @@ static JSValue js_clearTimeout(JSContext* ctx, JSValue* this_val,
     return unavailable(ctx);
 }
 
+// Micro QuickJS generates this table with code that -Wpedantic and -Wsign-conversion report.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+#pragma GCC diagnostic ignored "-Wsign-conversion"
 #include "mqjs_stdlib.h"
+#pragma GCC diagnostic pop

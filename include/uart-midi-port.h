@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cstddef> // size_t
+#include <cstdint> // uint8_t, UINT8_MAX
 #include "midi_uart_lib.h"
 #include "midi-port.h"
+#include "midi-receiver.h"
 
 struct UARTConfig {
     uint8_t uartNum;
@@ -15,19 +18,16 @@ static const UARTConfig DEFAULT_UART_CONFIG = {
     .rxGPIO = 7
 };
 
-template<size_t messageBufferSize = 4,
-    size_t sysexBufferSize = 32,
+template<size_t sysexBufferSize = 32,
     size_t readBufferSize = 4>
-class UARTMidiPort: public MidiPort<
-    messageBufferSize, sysexBufferSize, readBufferSize> {
-public:
+struct UARTMidiPort: public MidiPort<sysexBufferSize, readBufferSize> {
     void* midi_uart;
 
-    void init(UARTConfig uartConfig = DEFAULT_UART_CONFIG,
-        MidiParserConfig parserConfig = MidiParserConfig()) {
+    void init(MidiReceiver& midiReceiver,
+        UARTConfig uartConfig = DEFAULT_UART_CONFIG) {
         this->midi_uart = midi_uart_configure(
             uartConfig.uartNum, uartConfig.txGPIO, uartConfig.rxGPIO);
-        this->initParser(parserConfig);
+        this->input.init(midiReceiver);
     }
 
     void tick() {
@@ -43,21 +43,19 @@ public:
         size_t numBytesRead = readBlock();
 
         while (numBytesRead > 0) {
-            sig_MidiParser_feedBytes(&this->midiParser,
-                this->readBuffer, numBytesRead);
+            this->input.parse(this->readBuffer, numBytesRead);
 
             numBytesRead = readBlock();
         }
     }
 
-    void write(uint8_t* buffer, uint32_t numBytes) {
-        uint8_t bytesWritten = midi_uart_write_tx_buffer(
-                midi_uart, buffer, numBytes);
-
-        if (bytesWritten < numBytes) {
-            this->numTXBytesDropped += (numBytes - bytesWritten);
-        }
-
+    // The UART library can write at most UINT8_MAX bytes per call.
+    size_t write(const uint8_t* buffer, size_t numBytes) {
+        uint8_t length = numBytes > UINT8_MAX ? UINT8_MAX : (uint8_t) numBytes;
+        size_t bytesWritten = midi_uart_write_tx_buffer(midi_uart, buffer,
+            length);
         midi_uart_drain_tx_buffer(midi_uart);
+
+        return bytesWritten;
     }
 };

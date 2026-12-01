@@ -1,17 +1,55 @@
 #pragma once
 
+#include <cstddef> // size_t
+#include <cstdint> // uint8_t, uint32_t
 #include "tusb.h"
+#include "midi-parser.h"
 #include "midi-port.h"
+#include "midi-receiver.h"
+#include "usb-midi-writer.h"
 
-template<size_t messageBufferSize = 4,
-    size_t sysexBufferSize = 32,
+struct USBMidiDevicePortCallbacks {
+    struct sig_MidiParser* midiParser;
+
+    // The parser is reset whenever a host configures the device because TinyUSB's RP2350 driver doesn't report unmounts.
+    void onMount() {
+        sig_MidiParser_reset(midiParser);
+    }
+};
+
+// The application binds this to its USB device port callbacks
+// because TinyUSB's callbacks do not take parameters.
+extern USBMidiDevicePortCallbacks& usbMidiDevicePortCallbacks;
+
+template<size_t sysexBufferSize = 32,
     size_t readBufferSize = 4>
-class USBMidiDevicePort: public MidiPort<
-    messageBufferSize, sysexBufferSize, readBufferSize> {
-public:
-    void init(MidiParserConfig parserConfig = MidiParserConfig()) {
+struct USBMidiDevicePort: public MidiPort<sysexBufferSize, readBufferSize> {
+    USBMidiDevicePortCallbacks callbacks = {&this->input.parser};
+    USBMidiWriter writer = {{writeStream, writePacket, isConnected}};
+
+    USBMidiDevicePort() = default;
+    USBMidiDevicePort(const USBMidiDevicePort&) = delete;
+
+    static size_t writeStream(const uint8_t* bytes, size_t size) {
+        // TODO: Handle virtual cables correctly.
+        // For now, just write MIDI data to the first virtual cable.
+        return tud_midi_stream_write(0, bytes, (uint32_t) size);
+    }
+
+    static bool writePacket(const uint8_t packet[4]) {
+        return tud_midi_packet_write(packet);
+    }
+
+    static bool isConnected() {
+        return tud_midi_mounted();
+    }
+
+    void init(MidiReceiver& midiReceiver) {
+        this->input.init(midiReceiver);
+    }
+
+    void start() {
         tud_init(0);
-        this->initParser(parserConfig);
     }
 
     void tick() {
@@ -20,31 +58,18 @@ public:
     }
 
     void read() {
-        size_t bytesRead = tud_midi_stream_read(this->readBuffer,
-            readBufferSize);
-
-        while (bytesRead > 0) {
-            sig_MidiParser_feedBytes(&this->midiParser,
-                            this->readBuffer, bytesRead);
-            bytesRead = tud_midi_stream_read(this->readBuffer,
+        while (this->input.hasRoomToParse(readBufferSize)) {
+            size_t bytesRead = tud_midi_stream_read(this->readBuffer,
                 readBufferSize);
+            if (bytesRead == 0) {
+                return;
+            }
+
+            this->input.parse(this->readBuffer, bytesRead);
         }
     }
 
-    void write(uint8_t* buffer, size_t numBytes) {
-        if (!tud_midi_mounted()) {
-            // Bytes that can't be written because the USB port
-            // isn't mounted don't count as dropped.
-            return;
-        }
-
-        // TODO: Handle virtual cables correctly.
-        // For now, just write MIDI data to the first virtual cable.
-        uint32_t bytesWritten = tud_midi_stream_write(
-            0, buffer, numBytes);
-
-        if (bytesWritten < numBytes) {
-            this->numTXBytesDropped += (numBytes - bytesWritten);
-        }
+    size_t write(const uint8_t* buffer, size_t numBytes) {
+        return writer.write(buffer, numBytes);
     }
 };

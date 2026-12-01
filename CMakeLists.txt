@@ -44,6 +44,7 @@ ExternalProject_Add(js_stdlib_generator
     SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/code-generation
     BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR}/js_stdlib_generator
     CMAKE_ARGS -DMQUICKJS_PATH=${MQUICKJS_PATH}
+    BUILD_ALWAYS TRUE
     BUILD_BYPRODUCTS
         ${CMAKE_CURRENT_BINARY_DIR}/js_stdlib_generator/generate-js-stdlib
         ${CMAKE_CURRENT_BINARY_DIR}/js_stdlib_generator/generate-mquickjs-atoms
@@ -85,16 +86,17 @@ add_library(mquickjs STATIC
     ${MQUICKJS_PATH}/cutils.c
 )
 
-target_include_directories(mquickjs PUBLIC
-    ${MQUICKJS_PATH}
-    ${CMAKE_CURRENT_LIST_DIR}/include
-)
+target_include_directories(mquickjs SYSTEM PUBLIC ${MQUICKJS_PATH})
+target_include_directories(mquickjs PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
 
 target_compile_options(mquickjs PRIVATE -Wno-format)
+
+set_source_files_properties(${MQUICKJS_PATH}/libm.c PROPERTIES COMPILE_OPTIONS -UNDEBUG)
 
 set(SOURCE_FILES
     src/passthrough.cpp
     src/usb-midi-host-port.cpp
+    src/usb-midi-device-port.cpp
     src/usb_descriptors.c
     src/midi-parser.c
     src/js-stdlib.c
@@ -106,12 +108,7 @@ add_executable(${NAME}
 
 add_dependencies(${NAME} js_stdlib_table)
 
-# Be pedantic about warnings.
-set_source_files_properties(${SOURCE_FILES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Wpedantic")
-
-# js-stdlib.c includes a generated C header with non-constant initializers
-# that -Wpedantic rejects. Relax to -Wextra only for that file.
-set_source_files_properties(src/js-stdlib.c PROPERTIES COMPILE_OPTIONS "-Wextra")
+set_source_files_properties(${SOURCE_FILES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Wpedantic;-Wdouble-promotion;-Wshadow;-Wconversion;-Wsign-conversion")
 
 target_include_directories(${NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/include

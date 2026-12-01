@@ -1,12 +1,17 @@
-#include <cstring>
+#include <cstdint> // uint8_t
+#include <cstring> // size_t, strlen, memcpy, strstr
 #include <unity.h>
 #include "js-engine.h"
 #include "js-log.h"
 #include "js-midi.h"
+#include "js-stdlib.h"
 
 JSEngine<65536> js;
+uint8_t sent[64];
+size_t numSent;
 
 void setUp(void) {
+    numSent = 0;
     jsLog_clear();
     js.init();
 }
@@ -26,14 +31,82 @@ static void assertGlobalString(const char* name, const char* expected) {
     TEST_ASSERT_EQUAL_STRING(expected, actual);
 }
 
-void test_JSMidi_noteOn(void) {
-    JSValue msg = JSMidi::noteOn(js.ctx, 1, 60, 100);
-    TEST_ASSERT_FALSE(JS_IsException(msg));
-    JS_SetPropertyStr(js.ctx, JS_GetGlobalObject(js.ctx), "msg", msg);
+static void recordSent(const uint8_t* bytes, size_t size) {
+    TEST_ASSERT_LESS_OR_EQUAL_size_t(sizeof(sent), numSent + size);
 
-    evalScript("globalThis.result = [msg.type, msg.channel, msg.note, msg.velocity].join(' ');");
+    memcpy(sent + numSent, bytes, size);
+    numSent += size;
+}
 
-    assertGlobalString("result", "noteOn 1 60 100");
+static JSValue sendValueOf(const char* src) {
+    JSGCRef dataRef;
+    JSValue* data = JS_PushGCRef(js.ctx, &dataRef);
+    *data = js.eval(src, strlen(src), "test", JS_EVAL_RETVAL);
+    TEST_ASSERT_FALSE_MESSAGE(JS_IsException(*data), jsLog_text());
+
+    JSValue result = JSMidi::send(js.ctx, 1, data, recordSent);
+
+    JS_PopGCRef(js.ctx, &dataRef);
+
+    return result;
+}
+
+void test_JSMidi_sendWritesArrayBytes(void) {
+    JSValue result = sendValueOf("[0x90, 60, 100]");
+
+    TEST_ASSERT_FALSE(JS_IsException(result));
+    const uint8_t expected[] = {0x90, 0x3C, 0x64};
+    TEST_ASSERT_EQUAL_size_t(sizeof(expected), numSent);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, sent, sizeof(expected));
+}
+
+void test_JSMidi_sendWritesTypedArrayBytes(void) {
+    JSValue result = sendValueOf("new Uint8Array([0xC0, 5])");
+
+    TEST_ASSERT_FALSE(JS_IsException(result));
+    const uint8_t expected[] = {0xC0, 0x05};
+    TEST_ASSERT_EQUAL_size_t(sizeof(expected), numSent);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, sent, sizeof(expected));
+}
+
+void test_JSMidi_sendWritesArrayLongerThanOneBatch(void) {
+    JSValue result = sendValueOf("(function () { var bytes = []; "
+        "for (var i = 0; i < 40; i++) { bytes.push(i); } return bytes; })()");
+
+    TEST_ASSERT_FALSE(JS_IsException(result));
+    uint8_t expected[40];
+    for (size_t i = 0; i < sizeof(expected); i++) {
+        expected[i] = (uint8_t) i;
+    }
+    TEST_ASSERT_EQUAL_size_t(sizeof(expected), numSent);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, sent, sizeof(expected));
+}
+
+void test_JSMidi_sendRejectsInvalidByte(void) {
+    JSValue result = sendValueOf("[0x90, 60, 300]");
+
+    TEST_ASSERT_TRUE(JS_IsException(result));
+    TEST_ASSERT_EQUAL_size_t(0, numSent);
+}
+
+void test_JSMidi_sendRejectsValueThatIsNotAnArray(void) {
+    JSValue result = sendValueOf("144");
+
+    TEST_ASSERT_TRUE(JS_IsException(result));
+    TEST_ASSERT_EQUAL_size_t(0, numSent);
+}
+
+void test_JSMidi_messageEventContainsDataAndTimeStamp(void) {
+    const uint8_t bytes[] = {0x90, 0x3C, 0x00};
+    JSValue event = JSMidi::messageEvent(js.ctx, bytes, sizeof(bytes), 12.5);
+    TEST_ASSERT_FALSE(JS_IsException(event));
+    JS_SetPropertyStr(js.ctx, JS_GetGlobalObject(js.ctx), "event", event);
+
+    evalScript("globalThis.result = [event.data instanceof Uint8Array, "
+        "event.data.length, event.data[0], event.data[1], event.data[2], "
+        "event.timeStamp].join(' ');");
+
+    assertGlobalString("result", "true 3 144 60 0 12.5");
 }
 
 void test_JSEngine_applyFn_passesArgumentsInOrder(void) {
@@ -47,13 +120,15 @@ void test_JSEngine_applyFn_passesArgumentsInOrder(void) {
     assertGlobalString("result", "1,2,3");
 }
 
-void test_JSEngine_applyFn_passesNoteMessage(void) {
-    evalScript("function onMIDI(msg) { globalThis.result = [msg.type, msg.channel, msg.note, msg.velocity].join(' '); }");
-    JSValue args[] = {JSMidi::noteOff(js.ctx, 2, 61, 0)};
+void test_JSEngine_applyFn_passesMessageEvent(void) {
+    evalScript("function onMIDI(event) { globalThis.result = "
+        "[event.data.length, event.data[0], event.data[1]].join(' '); }");
+    const uint8_t bytes[] = {0xC2, 0x05};
+    JSValue args[] = {JSMidi::messageEvent(js.ctx, bytes, sizeof(bytes), 0)};
 
     js.applyFn("onMIDI", args);
 
-    assertGlobalString("result", "noteOff 2 61 0");
+    assertGlobalString("result", "2 194 5");
 }
 
 void test_JSEngine_applyFn_reportsExceptions(void) {
@@ -87,9 +162,14 @@ void test_JSEngine_eval_reportsExceptions(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(test_JSMidi_noteOn);
+    RUN_TEST(test_JSMidi_messageEventContainsDataAndTimeStamp);
+    RUN_TEST(test_JSMidi_sendWritesArrayBytes);
+    RUN_TEST(test_JSMidi_sendWritesTypedArrayBytes);
+    RUN_TEST(test_JSMidi_sendWritesArrayLongerThanOneBatch);
+    RUN_TEST(test_JSMidi_sendRejectsInvalidByte);
+    RUN_TEST(test_JSMidi_sendRejectsValueThatIsNotAnArray);
     RUN_TEST(test_JSEngine_applyFn_passesArgumentsInOrder);
-    RUN_TEST(test_JSEngine_applyFn_passesNoteMessage);
+    RUN_TEST(test_JSEngine_applyFn_passesMessageEvent);
     RUN_TEST(test_JSEngine_applyFn_reportsExceptions);
     RUN_TEST(test_JSEngine_applyFn_ignoresMissingFunction);
     RUN_TEST(test_JSEngine_eval_reportsExceptions);

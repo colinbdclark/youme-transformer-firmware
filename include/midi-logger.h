@@ -1,10 +1,10 @@
 #pragma once
 
-#include <string.h>
+#include <cstdint> // uint8_t, uint32_t
+#include <cstring> // size_t, memset
 
 template <size_t LOG_BUFFER_SIZE>
-class MIDILogger {
-public:
+struct MIDILogger {
     uint8_t midiLog[LOG_BUFFER_SIZE] = {0};
     size_t midiLogWriteIdx = 0;
 

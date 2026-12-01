@@ -32,7 +32,7 @@ Remove the build directories:
 ./clean.sh
 ```
 
-A change is complete only when the firmware compiles without new compiler warnings and every host test passes. Both builds compile the project's own sources with `-Wall`, `-Wextra`, and `-Wpedantic`. The host tests run under AddressSanitizer and UndefinedBehaviorSanitizer, and a sanitizer error fails the test.
+A change is complete only when the firmware compiles without new compiler warnings and every host test passes. Both builds compile the project source code with `-Wall`, `-Wextra`, `-Wpedantic`, `-Wdouble-promotion`, `-Wshadow`, `-Wconversion`, and `-Wsign-conversion`. The host tests run under AddressSanitizer and UndefinedBehaviorSanitizer. Sanitizer errors will cause a test to fail.
 
 After changing `flake.nix`, evaluate it on every platform:
 
@@ -64,7 +64,7 @@ Implement functionality test-first. Write one test at a time, watch it fail, and
 
 The host tests use the Unity framework in `lib/unity`. Each `tests/test-*.c` or `tests/test-*.cpp` file builds into its own test program, with its own `main()`. Add the source files under test to the `firmware-host` library in `tests/CMakeLists.txt`. Keep code that needs tests separate from code that calls the Pico SDK or TinyUSB, so that it builds on the host.
 
-Code that calls Micro QuickJS builds on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation, so a test fails if code uses a `JSValue` after its object moves. `src/js-stdlib.c` calls TinyUSB and the Pico SDK, so the host tests use the standard library of Micro QuickJS's `mqjs` REPL instead of the firmware's, and JavaScript in the tests cannot call firmware functions such as `sendMIDINote()`. `jsLog_text()`, which is declared in `tests/support/js-log.h`, returns the text that the engine and `console.log` have written since the last `jsLog_clear()`.
+Code that calls Micro QuickJS' API can be built on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation. As a result, tests will fail if code uses a `JSValue` after its object is moved. `src/js-stdlib.c` calls TinyUSB and the Pico SDK, so it can't be used on the host. Instead, host tests use Micro QuickJS's `mqjs` REPL standard library instead of the firmware's. JavaScript in the tests cannot, as a result, call firmware functions such as `midiOutput.send()`. `jsLog_text()` returns text written by the engine and `console.log` since the last `jsLog_clear()`.
 
 ### Test procedure
 
@@ -110,9 +110,16 @@ Name a function for what it does, and reserve `tick()` for one kind of function:
 
 ### Types
 
-- Use fixed-width types such as `int16_t` and `uint32_t` instead of platform-dependent types such as `short` and `long`.
+- Use fixed-width types such as `int16_t` and `uint32_t` instead of platform-dependent types such as `short`, `long`, and `int`. Use a platform-dependent type only where the language or a library's API requires one, such as the return type of `main()` or the `int*` arguments used by Micro QuickJS's `JS_ToInt32()`. The ARM toolchain defines `int32_t` as `long`, so an `int32_t*` cannot be passed where an API takes an `int*`.
 - In C, declare structs as `struct foo {}`. Use `typedef` only when it is necessary.
+- In C++, declare types with `struct`, not `class`, and keep their members public.
+- In C++, give a value that may be absent the type `std::optional`, instead of reserving a value such as `-1` or `0xFF` to mean that there is none. A pointer already uses `nullptr` to mean none. Read an optional with `*` after checking it, or with `value_or()`. Do not call `value()`, because the firmware is compiled without exceptions, so `value()` on an empty optional aborts the program.
 - Use 32-bit `float` for audio samples. Use `double` in the audio path only when `float` cannot meet a specific quality requirement.
+
+### Includes
+
+- Include the header for each definition a file uses instead of relying on transitive includes. A source file may rely on the headers included by its own header file, such as `src/midi-parser.c` on `include/midi-parser.h`. A library's umbrella header, such as `tusb.h` or `pico/stdlib.h`, counts as declaring the library's definitions. C++ files include Micro QuickJS through `js-stdlib.h`.
+- Follow each standard library `#include` with a comment on the same line that lists the definitions the file uses from it, such as `#include <cstdint> // uint8_t, SIZE_MAX`.
 
 ### C modules
 
@@ -156,7 +163,7 @@ Micro QuickJS's garbage collector moves objects whenever the engine allocates, w
 ### Comments
 
 - Write comments with `//`. Use `/* ... */` only for a comment inside an expression, such as `(1u << 24) /* FZ */`.
-- Put a comment on the line above the declaration or statement it describes. Do not use trailing comments.
+- Put a comment on the line above the declaration or statement it describes. Do not use trailing comments, except after a standard library `#include`, as described in [Includes](#includes).
 - Do not add section-header comments. A blank line is enough to separate functions. The one exception is the banner in a C module's header that marks where the inline function definitions begin.
 
 Write only the comments that are allowed by [Documentation](#documentation).
@@ -181,8 +188,16 @@ Write only these:
 - The commands needed to build, flash, and use the firmware, each with a one-clause lead-in.
 - Doc comments for constraints that cannot be expressed in code, as described in [Constraints in code](#constraints-in-code). Examples include values that must match another component, hardware limits, lifetimes, the context of an entry point that cannot take parameters, such as an interrupt handler or a TinyUSB callback, and intended behaviour that looks like a bug. Use one sentence for each.
 - A one-line unit note, such as `// Microseconds.`, where a name does not make the unit obvious.
+- The comment after each standard library `#include`, as described in [Includes](#includes).
 
 Do not write doc comments or documentation that describe how code works or what it does, even where neighbouring declarations have them. Keep the firmware's architecture out of this repository's documentation.
+
+These rules limit what you add. They do not apply to comments and documentation that already exist:
+
+- Keep existing comments and documentation, even where they describe how code works. Do not remove, reword, or move them unless the developer asks.
+- If a change makes an existing comment inaccurate, change only the inaccurate words, and tell the developer what you changed.
+- When you delete code, delete the comments that describe only that code.
+- Comments that you added earlier in the same task do not count as existing.
 
 ## Writing documents and comments
 
@@ -191,7 +206,7 @@ Describe how things work now and what to do. When you revise a document or comme
 Explain the reason for an implementation only when the reason is a constraint. Discuss alternatives with the developer while a decision is open.
 
 - Use concrete nouns and verbs, such as "includes" rather than "carries" and "provides" rather than "exposes". Keep technical terms that make the meaning clearer.
-- Delete sentences that repeat a heading, command, or nearby explanation. Delete comments that restate the next line of code.
+- Do not write sentences that repeat a heading, command, or nearby explanation. Do not write comments that restate the next line of code.
 - Put prerequisites before commands. Say where to run each command and what each argument or environment variable selects. Put each step of a multi-step procedure in its own code block. Check paths and examples against the implementation.
 - Do not put comments in console examples. Describe the command in the sentence before its code block.
 - Distinguish what is intended from what has been tested. A successful build does not show that the firmware works.
