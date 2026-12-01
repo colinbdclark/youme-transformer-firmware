@@ -1,3 +1,6 @@
+// Copyright 2026 Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: BSD-3-Clause
+
 #include <cstdint> // uint32_t, uint8_t
 #include <cstring> // strlen
 #include <unity.h>

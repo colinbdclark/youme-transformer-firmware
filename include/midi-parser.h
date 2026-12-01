@@ -1,3 +1,6 @@
+// Copyright 2026 Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: BSD-3-Clause
+
 #ifndef SIG_MIDI_PARSER_H
 #define SIG_MIDI_PARSER_H
 

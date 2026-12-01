@@ -1,3 +1,6 @@
+// Copyright 2026 Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: BSD-3-Clause
+
 #include "midi-parser.h"
 
 extern inline bool sig_MidiParser_isNoteOn(const uint8_t* message, size_t size);

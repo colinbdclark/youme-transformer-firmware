@@ -2,7 +2,7 @@
 
 ## Credits
 
-The YouMe Transformer hardware was designed by Colin Clark Colin Clark of [Lichen Community Systems Worker Cooperative Canada](https://lichen.coop). The firmware was developed by [Tony Atkins](https://github.com/duhrer).
+The YouMe Transformer hardware was designed by Colin Clark Colin Clark of [Lichen Community Systems Worker Cooperative Canada](https://lichen.coop). An initial version of the firmware version was developed by [Tony Atkins](https://github.com/duhrer).
 
 ## License
 

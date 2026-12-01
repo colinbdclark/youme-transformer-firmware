@@ -1,3 +1,6 @@
+// Copyright 2026 Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: BSD-3-Clause
+
 #include <cstdint> // uint8_t
 #include <unity.h>
 #include "usb-midi-packet.h"

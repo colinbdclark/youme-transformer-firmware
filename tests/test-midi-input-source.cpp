@@ -1,3 +1,6 @@
+// Copyright 2026 Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: BSD-3-Clause
+
 #include <cstring> // memset
 #include <unity.h>
 #include "fake-midi-output.h"

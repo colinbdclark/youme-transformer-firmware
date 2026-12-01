@@ -1,3 +1,6 @@
+// Copyright 2026 Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: BSD-3-Clause
+
 #include <stddef.h> // size_t, NULL
 #include <stdint.h> // uint8_t
 #include <stdlib.h> // free, malloc
