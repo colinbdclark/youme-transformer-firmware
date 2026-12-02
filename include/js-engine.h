@@ -25,11 +25,23 @@ struct JSEngine {
     void init(Clock engineClock) {
         clock = engineClock;
         deadline = std::nullopt;
+        startContext();
+    }
+
+    void startContext() {
         ctx = JS_NewContext(heap,
             heapSize, &js_stdlib);
         JS_SetContextOpaque(ctx, this);
         JS_SetLogFunc(ctx, js_log_func);
         JS_SetInterruptHandler(ctx, isPastDeadline);
+        reportIfException(js_init_context(ctx));
+    }
+
+    JSValue run(const char* src, size_t size, const char* fileName) {
+        JS_FreeContext(ctx);
+        startContext();
+
+        return eval(src, size, fileName);
     }
 
     static int isPastDeadline(JSContext* ctx, void* opaque) {

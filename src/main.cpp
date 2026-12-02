@@ -2,25 +2,37 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include <cstddef> // size_t
-#include <cstdint> // uint8_t
+#include <cstdint> // uint8_t, uint64_t
+#include <string_view> // string_view
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
+#include "hardware/flash.h"
 #include "tusb.h"
 #include "signaletic-midi-parser.h"
 #include "built-in-script.h"
 #include "clock.h"
+#include "console.h"
 #include "led.h"
 #include "midi-merger.h"
 #include "midi-receiver.h"
 #include "midi-source.h"
 #include "midi-stream.h"
+#include "output-pins.h"
+#include "rp-pico-flash-driver.hpp"
 #include "script-midi-receiver.h"
 #include "script-midi-source.h"
+#include "script-partition.h"
+#include "script-runner.h"
+#include "script-startup.h"
 #include "script.h"
+#include "stored-script.h"
+#include "terminal.h"
+#include "tread.hpp"
 #include "uart-midi-port.h"
 #include "usb-midi-device-port.h"
 #include "usb-midi-host-port.h"
 #include "usb-midi-packet.h"
+#include "usb-serial-terminal.h"
 #include "js-engine.h"
 #include "js-midi.h"
 #include "js-stdlib.h"
@@ -31,6 +43,7 @@
 #define MIDI_UART_TX_GPIO 4
 #define MIDI_UART_RX_GPIO 5
 #define USB_HOST_DP_GPIO 12
+
 
 size_t writeToUART(const uint8_t* bytes, size_t size);
 size_t writeToUSBDevice(const uint8_t* bytes, size_t size);
@@ -113,7 +126,36 @@ struct MidiSubsystem {
     }
 };
 
+struct ScriptStorageSubsystem {
+    static constexpr size_t NUM_SECTORS = 16;
+    static constexpr size_t START_SECTOR =
+        PICO_FLASH_SIZE_BYTES / FLASH_SECTOR_SIZE - NUM_SECTORS;
+
+    using Storage = Tread::LeveledStorage<Tread::RPPicoFlashDriver,
+        START_SECTOR, NUM_SECTORS>;
+
+    static_assert(StoredScript::MAX_RECORD_SIZE == Storage::maxDataSize,
+        "The stored script's buffer must match the largest record in the script partition.");
+
+    Tread::RPPicoFlashDriver flash;
+    Storage storage;
+    StoredScript storedScript;
+
+    ScriptStorageSubsystem() = default;
+    ScriptStorageSubsystem(const ScriptStorageSubsystem&) = delete;
+
+    void init(ScriptPartition partition) {
+        flash.init();
+        storedScript.init(partition);
+    }
+
+    [[nodiscard]] Tread::Status start() {
+        return storage.init(&flash);
+    }
+};
+
 MidiSubsystem midi;
+ScriptStorageSubsystem scriptStorage;
 USBMidiDevicePortCallbacks& usbMidiDevicePortCallbacks =
     midi.usbDevicePort.callbacks;
 USBMidiHostPortCallbacks& usbMidiHostPortCallbacks =
@@ -121,7 +163,18 @@ USBMidiHostPortCallbacks& usbMidiHostPortCallbacks =
 
 LED mainLED;
 LED noteLED;
+Console console;
+ScriptStartup startup;
 JSEngine<131072> js;
+
+void configureOutputPin(uint8_t pin) {
+    gpio_init(pin);
+    gpio_set_dir(pin, GPIO_OUT);
+}
+
+void writeOutputPin(uint8_t pin, bool isHigh) {
+    gpio_put(pin, isHigh);
+}
 
 size_t writeToUART(const uint8_t* bytes, size_t size) {
     return midi.uartPort.write(bytes, size);
@@ -133,6 +186,19 @@ size_t writeToUSBDevice(const uint8_t* bytes, size_t size) {
 
 size_t writeToUSBHost(const uint8_t* bytes, size_t size) {
     return midi.usbHostPort.write(bytes, size);
+}
+
+extern "C" void js_write_console(const char* text, size_t size) {
+    console.write(text, size);
+}
+
+bool runScript(const char* source, size_t size, const char* name) {
+    return !JS_IsException(js.run(source, size, name));
+}
+
+Tread::Status readScriptPartition(uint8_t* data, size_t maxSize,
+    size_t* bytesRead) {
+    return scriptStorage.storage.read(data, maxSize, bytesRead);
 }
 
 void updateNoteLED(const uint8_t* message, size_t size) {
@@ -186,8 +252,9 @@ extern "C" JSValue js_sendMIDI(JSContext* ctx, enum js_midi_output output,
 int main() {
     set_sys_clock_khz(CPU_CLOCK_SPEED_KHZ, true);
 
-    mainLED.init(25);
-    noteLED.init(24);
+    OutputPins outputPins = {configureOutputPin, writeOutputPin};
+    mainLED.init(25, outputPins);
+    noteLED.init(24, outputPins);
 
     UARTConfig uartConfig = {
         .uartNum = MIDI_UART_NUM,
@@ -195,15 +262,30 @@ int main() {
         .rxGPIO = MIDI_UART_RX_GPIO
     };
     midi.init(uartConfig, USB_HOST_DP_GPIO, Script{handleInputMessage});
+    console.init(Terminal{USBSerialTerminal::isConnected,
+        USBSerialTerminal::write});
     js.init(Clock{time_us_64});
+    scriptStorage.init(ScriptPartition{readScriptPartition});
+    startup.init(scriptStorage.storedScript, ScriptRunner{runScript}, console,
+        std::string_view(BUILT_IN_SCRIPT, sizeof(BUILT_IN_SCRIPT) - 1),
+        BUILT_IN_SCRIPT_NAME);
 
+    mainLED.start();
+    noteLED.start();
     midi.start();
+    Tread::Status storageStatus = scriptStorage.start();
 
-    js.eval(BUILT_IN_SCRIPT, sizeof(BUILT_IN_SCRIPT) - 1, BUILT_IN_SCRIPT_NAME);
-    mainLED.on();
+    StoredScriptStatus storedScriptStatus = startup.run(storageStatus);
+    if (ScriptStartup::isFailure(storedScriptStatus)) {
+        mainLED.blink();
+    } else {
+        mainLED.on();
+    }
 
     while (true) {
         midi.tick();
+        console.tick();
+        mainLED.tick(time_us_64());
     }
 
     noteLED.off();

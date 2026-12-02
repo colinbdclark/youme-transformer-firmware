@@ -28,6 +28,11 @@ static void appendToLog(const void* buf, size_t size) {
     logText[logLength] = '\0';
 }
 
+JSValue js_init_context(JSContext* ctx) {
+    (void) ctx;
+    return JS_UNDEFINED;
+}
+
 void js_log_func(void* opaque, const void* buf, size_t buf_len) {
     (void) opaque;
     appendToLog(buf, buf_len);

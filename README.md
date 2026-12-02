@@ -87,7 +87,7 @@ By default, the build compiles `scripts/forward.js` into the firmware, which run
 
 ### Compilation
 
-The firmware can be compiled either in a Docker container or using a locally-installed version of the Pi Pico development toolchain. Flashing the firmware is be done locally using the Pico fork of OpenOCD.
+The firmware can be compiled either in a Docker container or using a locally-installed version of the Pi Pico development toolchain. The firmware can be flashed with the Pico fork of OpenOCD or picotool.
 
 Support for building and remote debugging the firmware in VS Code is also included.
 
@@ -113,6 +113,14 @@ Assuming the necessary toolchain is installed, a couple of scripts are provided 
 
 ```sh
 ./flash-firmware.sh build/youme-transformer.elf
+```
+
+##### Flash the Firmware over USB
+
+Pass `--usb` to flash with picotool over USB. If more than one board is connected, set `PICO_BOARD_SERIAL` to the USB serial number of the target board.
+
+```sh
+./flash-firmware.sh --usb build/youme-transformer.elf
 ```
 
 ##### Clean Up the Build Artifacts

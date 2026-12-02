@@ -3,38 +3,53 @@
 
 #pragma once
 
-#include <cstdint> // uint8_t
-#include "pico/stdlib.h"
+#include <cstdint> // uint8_t, uint64_t
+#include "output-pins.h"
 
 struct LED {
-    uint8_t gpioPin;
-    bool isOn;
+    // Microseconds.
+    static constexpr uint64_t BLINK_HALF_PERIOD = 250000;
 
-    void init(uint8_t pin) {
-        gpioPin = pin;
-        isOn = false;
+    OutputPins pins = {};
+    uint8_t pin = 0;
+    bool isLit = false;
+    bool isBlinking = false;
 
-        gpio_init(gpioPin);
-        gpio_set_dir(gpioPin, GPIO_OUT);
-        gpio_put(gpioPin, 0);
+    void init(uint8_t ledPin, OutputPins outputPins) {
+        pin = ledPin;
+        pins = outputPins;
+        isLit = false;
+    }
+
+    void start() {
+        pins.configure(pin);
+        pins.write(pin, false);
     }
 
     void on() {
-        if (isOn == false) {
-            isOn = true;
-            gpio_put(gpioPin, 1);
-        }
+        isBlinking = false;
+        light(true);
     }
 
     void off() {
-        if (isOn == true) {
-            isOn = false;
-            gpio_put(gpioPin, 0);
+        isBlinking = false;
+        light(false);
+    }
+
+    void blink() {
+        isBlinking = true;
+    }
+
+    void tick(uint64_t now) {
+        if (isBlinking) {
+            light((now / BLINK_HALF_PERIOD) % 2 == 0);
         }
     }
 
-    void toggle() {
-        isOn = !isOn;
-        gpio_put(gpioPin, (int) isOn);
+    void light(bool lit) {
+        if (lit != isLit) {
+            isLit = lit;
+            pins.write(pin, lit);
+        }
     }
 };

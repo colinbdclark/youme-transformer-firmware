@@ -91,6 +91,7 @@ configure_script_header(${REPOSITORY_DIR}/scripts/microtoner.js ${CMAKE_CURRENT_
 
 add_library(firmware-host INTERFACE)
 target_include_directories(firmware-host INTERFACE ${REPOSITORY_DIR}/include ${CMAKE_CURRENT_BINARY_DIR}/include)
+target_include_directories(firmware-host SYSTEM INTERFACE ${REPOSITORY_DIR}/lib/tread/include ${REPOSITORY_DIR}/lib/tread/drivers/mock)
 target_link_libraries(firmware-host INTERFACE js-stdlib-host signaletic_midi_parser)
 
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS

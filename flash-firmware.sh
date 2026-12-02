@@ -1,9 +1,19 @@
 #!/bin/sh
 
+if [ "$1" = "--usb" ]; then
+    usb=true
+    shift
+fi
+
 if [ -z "$1" ]; then
     echo "Error: No firmware file specified."
-    echo "Usage: $0 <firmware-file>.elf"
+    echo "Usage: $0 [--usb] <firmware-file>.elf"
     exit 1
+fi
+
+if [ "$usb" = true ]; then
+    exec "$(dirname "$0")/lib/on-device-testing/pico/flash.sh" --usb \
+        --usb-id 'cafe:*' "$1"
 fi
 
 # Use reset halt rather than reset exit: halting the CPU drops the USB D+

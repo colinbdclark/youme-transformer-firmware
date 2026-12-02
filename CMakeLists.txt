@@ -37,6 +37,7 @@ add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/midi_uart_lib)
 add_subdirectory(${PICO_PIO_USB_PATH})
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/signaletic-midi-parser)
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/on-device-testing)
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/tread/drivers/rp-pico tread)
 
 set(MQUICKJS_PATH ${CMAKE_CURRENT_LIST_DIR}/lib/mquickjs)
 
@@ -121,6 +122,11 @@ target_include_directories(${NAME} PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/include
 )
 
+target_include_directories(${NAME} SYSTEM PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/lib/tread/include
+    ${CMAKE_CURRENT_LIST_DIR}/lib/tread/drivers/rp-pico/include
+)
+
 target_link_libraries(${NAME}
     pico_bootsel_via_double_reset
     on_device_testing_pico_usb_reset
@@ -133,6 +139,7 @@ target_link_libraries(${NAME}
     tinyusb_host
     mquickjs
     signaletic_midi_parser
+    tread
 )
 
 target_compile_definitions(${NAME} PRIVATE PIO_USB_USE_TINYUSB)

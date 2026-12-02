@@ -236,6 +236,16 @@ void test_JSEngine_applyFn_callsFunctionsAfterInterruption(void) {
     assertGlobalString("result", "called 2");
 }
 
+void test_JSEngine_run_startsScriptInNewContext(void) {
+    evalScript("var previous = 1;");
+    const char* src = "var result = typeof previous;";
+
+    JSValue result = js.run(src, strlen(src), "script.js");
+
+    TEST_ASSERT_FALSE_MESSAGE(JS_IsException(result), jsLog_text());
+    assertGlobalString("result", "undefined");
+}
+
 int main(void) {
     UNITY_BEGIN();
 
@@ -255,6 +265,7 @@ int main(void) {
     RUN_TEST(test_JSEngine_eval_interruptsLoadingAfterOneSecond);
     RUN_TEST(test_JSEngine_applyFn_interruptsCallAfterFiftyMilliseconds);
     RUN_TEST(test_JSEngine_applyFn_callsFunctionsAfterInterruption);
+    RUN_TEST(test_JSEngine_run_startsScriptInNewContext);
 
     return UNITY_END();
 }

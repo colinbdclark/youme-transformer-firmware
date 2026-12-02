@@ -26,6 +26,21 @@ enum js_midi_output {
 };
 
 /**
+ * Initializes the JavaScript context.
+ *
+ * Must be called after a context is created.
+ *
+ * @param ctx a pointer to the JavaScript context
+ * @return JS_UNDEFINED or JS_EXCEPTION
+ */
+JSValue js_init_context(JSContext* ctx);
+
+/**
+ * Must be defined by the application.
+ */
+void js_write_console(const char* text, size_t size);
+
+/**
  * Sends a MIDI message.
  *
  * Must be defined by the application.
