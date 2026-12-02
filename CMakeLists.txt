@@ -3,7 +3,8 @@ cmake_minimum_required(VERSION 3.13)
 set(NAME youme-transformer)
 
 set(PICO_PLATFORM rp2350)
-set(PICO_BOARD pico2)
+set(PICO_BOARD youme_transformer)
+set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards)
 
 # Set the default build type to Debug if not specified
 if(NOT CMAKE_BUILD_TYPE)
