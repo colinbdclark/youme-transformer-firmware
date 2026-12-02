@@ -35,6 +35,7 @@ pico_sdk_init()
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/midi_uart_lib)
 add_subdirectory(${PICO_PIO_USB_PATH})
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/signaletic-midi-parser)
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/lib/on-device-testing)
 
 set(MQUICKJS_PATH ${CMAKE_CURRENT_LIST_DIR}/lib/mquickjs)
 
@@ -116,6 +117,7 @@ target_include_directories(${NAME} PRIVATE
 
 target_link_libraries(${NAME}
     pico_bootsel_via_double_reset
+    on_device_testing_pico_usb_reset
     pico_pio_usb
     pico_stdlib
     pico_unique_id

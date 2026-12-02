@@ -29,6 +29,7 @@
 #include <string.h> // memcpy, strlen
 #include "tusb.h"
 #include "pico/unique_id.h"
+#include "usb-reset-interface.h"
 
 /* A combination of interfaces must have a unique product id, since PC will save device driver after the first plug.
  * Same VID/PID with different interface e.g MSC (first), then CDC (later) will possibly cause system error on PC.
@@ -82,6 +83,7 @@ enum
   ITF_NUM_CDC_DATA,
   ITF_NUM_MIDI,
   ITF_NUM_MIDI_STREAMING,
+    ITF_NUM_RESET,
   ITF_NUM_TOTAL
 };
 
@@ -90,7 +92,9 @@ enum
 #define EPNUM_CDC_OUT   0x02
 #define EPNUM_CDC_IN    0x83
 
-#define CONFIG_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_MIDI_DESC_LEN)
+#define STRING_INDEX_RESET 5
+
+#define CONFIG_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_MIDI_DESC_LEN + ON_DEVICE_TESTING_RESET_DESC_LEN)
 
 uint8_t const desc_fs_configuration[] =
 {
@@ -101,7 +105,9 @@ uint8_t const desc_fs_configuration[] =
   TUD_CDC_DESCRIPTOR(ITF_NUM_CDC, 4, EPNUM_CDC_NOTIF, 8, EPNUM_CDC_OUT, EPNUM_CDC_IN, 64),
 
   // Interface number, string index, EP Out & EP In address, EP size
-  TUD_MIDI_DESCRIPTOR(ITF_NUM_MIDI, 0, EPNUM_MIDI, 0x80 | EPNUM_MIDI, 64)
+  TUD_MIDI_DESCRIPTOR(ITF_NUM_MIDI, 0, EPNUM_MIDI, 0x80 | EPNUM_MIDI, 64),
+
+    ON_DEVICE_TESTING_RESET_DESCRIPTOR(ITF_NUM_RESET, STRING_INDEX_RESET)
 };
 
 #if TUD_OPT_HIGH_SPEED
@@ -114,7 +120,9 @@ uint8_t const desc_hs_configuration[] =
   TUD_CDC_DESCRIPTOR(ITF_NUM_CDC, 4, EPNUM_CDC_NOTIF, 8, EPNUM_CDC_OUT, EPNUM_CDC_IN, 64),
 
   // Interface number, string index, EP Out & EP In address, EP size
-  TUD_MIDI_DESCRIPTOR(ITF_NUM_MIDI, 0, EPNUM_MIDI, 0x80 | EPNUM_MIDI, 512)
+  TUD_MIDI_DESCRIPTOR(ITF_NUM_MIDI, 0, EPNUM_MIDI, 0x80 | EPNUM_MIDI, 512),
+
+    ON_DEVICE_TESTING_RESET_DESCRIPTOR(ITF_NUM_RESET, STRING_INDEX_RESET)
 };
 #endif
 
@@ -145,6 +153,7 @@ char const* string_desc_arr [] =
   "YouMe Transformer", // 2: Product
   NULL, // 3: Serial number, generated from chip ID in tud_descriptor_string_cb
   "YouMe Transformer Serial", // 4: CDC interface
+    [STRING_INDEX_RESET] = "Reset",
 };
 
 static uint16_t _desc_str[32];
