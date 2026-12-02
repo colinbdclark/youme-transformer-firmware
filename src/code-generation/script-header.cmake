@@ -1,0 +1,10 @@
+set(SCRIPT_HEADER_TEMPLATE ${CMAKE_CURRENT_LIST_DIR}/script-header.h.in)
+
+function(configure_script_header script header constant)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${script})
+    set(SCRIPT_CONSTANT ${constant})
+    get_filename_component(SCRIPT_NAME ${script} NAME)
+    file(READ ${script} SCRIPT_HEX HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "\\\\x\\1" SCRIPT_BYTES "${SCRIPT_HEX}")
+    configure_file(${SCRIPT_HEADER_TEMPLATE} ${header} @ONLY)
+endfunction()

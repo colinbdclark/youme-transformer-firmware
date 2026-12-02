@@ -1,22 +1,32 @@
 // Copyright 2026 Lichen Community Systems Worker Cooperative Canada
 // SPDX-License-Identifier: BSD-3-Clause
 
-#include <cstdint> // uint8_t
+#include <cstdint> // uint8_t, uint64_t
 #include <cstring> // size_t, strlen, memcpy, strstr
 #include <unity.h>
+#include "clock.h"
 #include "js-engine.h"
 #include "js-log.h"
 #include "js-midi.h"
 #include "js-stdlib.h"
+#include "midi-stream.h"
 
 JSEngine<65536> js;
 uint8_t sent[64];
 size_t numSent;
+// Microseconds.
+uint64_t fakeTime;
+
+static uint64_t readFakeClock(void) {
+    fakeTime += 1000;
+    return fakeTime;
+}
 
 void setUp(void) {
     numSent = 0;
+    fakeTime = 0;
     jsLog_clear();
-    js.init();
+    js.init(Clock{readFakeClock});
 }
 
 void tearDown(void) {}
@@ -47,7 +57,7 @@ static JSValue sendValueOf(const char* src) {
     *data = js.eval(src, strlen(src), "test", JS_EVAL_RETVAL);
     TEST_ASSERT_FALSE_MESSAGE(JS_IsException(*data), jsLog_text());
 
-    JSValue result = JSMidi::send(js.ctx, 1, data, recordSent);
+    JSValue result = JSMidi::send(js.ctx, 1, data, MidiStream{recordSent});
 
     JS_PopGCRef(js.ctx, &dataRef);
 
@@ -101,7 +111,8 @@ void test_JSMidi_sendRejectsValueThatIsNotAnArray(void) {
 
 void test_JSMidi_messageEventContainsDataAndTimeStamp(void) {
     const uint8_t bytes[] = {0x90, 0x3C, 0x00};
-    JSValue event = JSMidi::messageEvent(js.ctx, bytes, sizeof(bytes), 12.5);
+    JSValue event = JSMidi::messageEvent(js.ctx, bytes, sizeof(bytes), 12.5,
+        "trs");
     TEST_ASSERT_FALSE(JS_IsException(event));
     JS_SetPropertyStr(js.ctx, JS_GetGlobalObject(js.ctx), "event", event);
 
@@ -110,6 +121,18 @@ void test_JSMidi_messageEventContainsDataAndTimeStamp(void) {
         "event.timeStamp].join(' ');");
 
     assertGlobalString("result", "true 3 144 60 0 12.5");
+}
+
+void test_JSMidi_messageEventContainsInput(void) {
+    const uint8_t bytes[] = {0xF8};
+    JSValue event = JSMidi::messageEvent(js.ctx, bytes, sizeof(bytes), 0,
+        "usbHost");
+    TEST_ASSERT_FALSE(JS_IsException(event));
+    JS_SetPropertyStr(js.ctx, JS_GetGlobalObject(js.ctx), "event", event);
+
+    evalScript("globalThis.result = event.input;");
+
+    assertGlobalString("result", "usbHost");
 }
 
 void test_JSEngine_applyFn_passesArgumentsInOrder(void) {
@@ -127,7 +150,9 @@ void test_JSEngine_applyFn_passesMessageEvent(void) {
     evalScript("function onMIDI(event) { globalThis.result = "
         "[event.data.length, event.data[0], event.data[1]].join(' '); }");
     const uint8_t bytes[] = {0xC2, 0x05};
-    JSValue args[] = {JSMidi::messageEvent(js.ctx, bytes, sizeof(bytes), 0)};
+    JSValue args[] = {
+        JSMidi::messageEvent(js.ctx, bytes, sizeof(bytes), 0, "trs")
+    };
 
     js.applyFn("onMIDI", args);
 
@@ -162,10 +187,60 @@ void test_JSEngine_eval_reportsExceptions(void) {
     TEST_ASSERT_NOT_EQUAL(0, strlen(jsLog_text()));
 }
 
+void test_JSEngine_eval_reportsLineAndColumnOfSyntaxError(void) {
+    const char* src = "var a = 1;\nvar b = ;";
+
+    JSValue result = js.eval(src, strlen(src), "script.js");
+
+    TEST_ASSERT_TRUE(JS_IsException(result));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(jsLog_text(), "script.js:2:9"),
+        jsLog_text());
+}
+
+void test_JSEngine_eval_interruptsLoadingAfterOneSecond(void) {
+    const char* src = "for (;;) {}";
+    uint64_t start = fakeTime;
+
+    JSValue result = js.eval(src, strlen(src));
+
+    TEST_ASSERT_TRUE(JS_IsException(result));
+    TEST_ASSERT_NOT_NULL(strstr(jsLog_text(), "interrupted"));
+    TEST_ASSERT_UINT64_WITHIN(3000, 1000000, fakeTime - start);
+}
+
+void test_JSEngine_applyFn_interruptsCallAfterFiftyMilliseconds(void) {
+    evalScript("function f() { try { for (;;) {} } "
+        "catch (e) { globalThis.caught = true; } }");
+    JSValue args[] = {JS_NewInt32(js.ctx, 0)};
+    uint64_t start = fakeTime;
+
+    JSValue result = js.applyFn("f", args);
+
+    TEST_ASSERT_TRUE(JS_IsException(result));
+    TEST_ASSERT_NOT_NULL(strstr(jsLog_text(), "interrupted"));
+    TEST_ASSERT_UINT64_WITHIN(3000, 50000, fakeTime - start);
+    evalScript("globalThis.result = String(globalThis.caught);");
+    assertGlobalString("result", "undefined");
+}
+
+void test_JSEngine_applyFn_callsFunctionsAfterInterruption(void) {
+    evalScript("function loop() { for (;;) {} } "
+        "function f(a) { globalThis.result = 'called ' + a; }");
+    JSValue loopArgs[] = {JS_NewInt32(js.ctx, 0)};
+    js.applyFn("loop", loopArgs);
+    JSValue args[] = {JS_NewInt32(js.ctx, 2)};
+
+    JSValue result = js.applyFn("f", args);
+
+    TEST_ASSERT_FALSE(JS_IsException(result));
+    assertGlobalString("result", "called 2");
+}
+
 int main(void) {
     UNITY_BEGIN();
 
     RUN_TEST(test_JSMidi_messageEventContainsDataAndTimeStamp);
+    RUN_TEST(test_JSMidi_messageEventContainsInput);
     RUN_TEST(test_JSMidi_sendWritesArrayBytes);
     RUN_TEST(test_JSMidi_sendWritesTypedArrayBytes);
     RUN_TEST(test_JSMidi_sendWritesArrayLongerThanOneBatch);
@@ -176,6 +251,10 @@ int main(void) {
     RUN_TEST(test_JSEngine_applyFn_reportsExceptions);
     RUN_TEST(test_JSEngine_applyFn_ignoresMissingFunction);
     RUN_TEST(test_JSEngine_eval_reportsExceptions);
+    RUN_TEST(test_JSEngine_eval_reportsLineAndColumnOfSyntaxError);
+    RUN_TEST(test_JSEngine_eval_interruptsLoadingAfterOneSecond);
+    RUN_TEST(test_JSEngine_applyFn_interruptsCallAfterFiftyMilliseconds);
+    RUN_TEST(test_JSEngine_applyFn_callsFunctionsAfterInterruption);
 
     return UNITY_END();
 }

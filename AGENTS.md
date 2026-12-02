@@ -20,7 +20,7 @@ Run the host tests. The script passes its arguments to `ctest`, and `-V` prints 
 ./run-tests.sh
 ```
 
-Compile the firmware. The script passes its arguments to CMake: `-DCMAKE_BUILD_TYPE=Release` selects a release build, and `-DPICO_DEOPTIMIZED_DEBUG=1` selects an unoptimized debug build. The CMake build also regenerates the Micro QuickJS headers, which is described in [Generating the Micro QuickJS Headers](README.md#generating-the-micro-quickjs-headers).
+Compile the firmware. The script passes its arguments to CMake: `-DCMAKE_BUILD_TYPE=Release` selects a release build, `-DPICO_DEOPTIMIZED_DEBUG=1` selects an unoptimized debug build, and `-DBUILT_IN_SCRIPT=path/to/script.js` selects the script that the build compiles into the firmware, which is described in [The Built-in Script](README.md#the-built-in-script). The CMake build also regenerates the Micro QuickJS headers, which is described in [Generating the Micro QuickJS Headers](README.md#generating-the-micro-quickjs-headers).
 
 ```sh
 ./compile.sh
@@ -64,7 +64,7 @@ Implement functionality test-first. Write one test at a time, watch it fail, and
 
 The host tests use the Unity framework in `lib/unity`. Each `tests/test-*.c` or `tests/test-*.cpp` file builds into its own test program, with its own `main()`. Add the source files under test to the `firmware-host` library in `tests/CMakeLists.txt`. Keep code that needs tests separate from code that calls the Pico SDK or TinyUSB, so that it builds on the host.
 
-Code that calls Micro QuickJS' API can be built on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation. As a result, tests will fail if code uses a `JSValue` after its object is moved. `src/js-stdlib.c` calls TinyUSB and the Pico SDK, so it can't be used on the host. Instead, host tests use Micro QuickJS's `mqjs` REPL standard library instead of the firmware's. JavaScript in the tests cannot, as a result, call firmware functions such as `midiOutput.send()`. `jsLog_text()` returns text written by the engine and `console.log` since the last `jsLog_clear()`.
+Code that calls Micro QuickJS' API can be built on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation. As a result, tests will fail if code uses a `JSValue` after its object is moved. `src/js-stdlib.c` calls TinyUSB and the Pico SDK, so it can't be used on the host. Instead, host tests use Micro QuickJS's `mqjs` REPL standard library instead of the firmware's. JavaScript in the tests cannot, as a result, call firmware functions such as `midiOutputs.trs.send()`. `jsLog_text()` returns text written by the engine and `console.log` since the last `jsLog_clear()`.
 
 ### Test procedure
 

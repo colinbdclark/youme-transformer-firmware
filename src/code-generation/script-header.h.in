@@ -1,0 +1,8 @@
+// Copyright 2026 Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: BSD-3-Clause
+
+#pragma once
+
+// Micro QuickJS's parser stops at a NUL byte, so the source must end with one, which the string literal provides.
+constexpr char @SCRIPT_CONSTANT@[] = "@SCRIPT_BYTES@";
+constexpr char @SCRIPT_CONSTANT@_NAME[] = "@SCRIPT_NAME@";

@@ -4,25 +4,48 @@
 #pragma once
 
 #include <stddef.h> // size_t
-#include <stdint.h> // uint8_t, uint32_t
+#include <stdint.h> // uint8_t, uint32_t, uint64_t
+#include <optional> // optional, nullopt
+#include "clock.h"
 #include "js-stdlib.h"
 
 template <size_t heapSize>
 struct JSEngine {
+    // Microseconds.
+    static constexpr uint64_t LOAD_TIME_LIMIT = 1000000;
+    // Microseconds.
+    static constexpr uint64_t CALL_TIME_LIMIT = 50000;
+
     JSContext* ctx;
+    Clock clock;
+    // Microseconds since the board started.
+    std::optional<uint64_t> deadline;
     uint8_t heap[heapSize];
 
-    void init() {
+    void init(Clock engineClock) {
+        clock = engineClock;
+        deadline = std::nullopt;
         ctx = JS_NewContext(heap,
             heapSize, &js_stdlib);
+        JS_SetContextOpaque(ctx, this);
         JS_SetLogFunc(ctx, js_log_func);
+        JS_SetInterruptHandler(ctx, isPastDeadline);
+    }
+
+    static int isPastDeadline(JSContext* ctx, void* opaque) {
+        (void) ctx;
+        const JSEngine* engine = static_cast<const JSEngine*>(opaque);
+        return engine->deadline && engine->clock.now() > *engine->deadline;
     }
 
     JSValue eval(const char* src,
         size_t size,
         const char* fileName = "unknown",
         int flags = 0) {
-        return reportIfException(JS_Eval(ctx, src, size, fileName, flags));
+        deadline = clock.now() + LOAD_TIME_LIMIT;
+        JSValue result = JS_Eval(ctx, src, size, fileName, flags);
+        deadline = std::nullopt;
+        return reportIfException(result);
     }
 
     // All arguments must have been created since the engine last allocated because objects move when it allocates.
@@ -48,7 +71,9 @@ struct JSEngine {
         if (JS_IsException(*func)) {
             result = JS_EXCEPTION;
         } else if (JS_IsFunction(ctx, *func)) {
+            deadline = clock.now() + CALL_TIME_LIMIT;
             result = call(refs, numArgs, &refs[numArgs], &refs[numArgs + 1]);
+            deadline = std::nullopt;
         }
 
         for (size_t i = numArgs + 2; i > 0; i--) {

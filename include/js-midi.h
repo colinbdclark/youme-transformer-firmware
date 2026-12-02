@@ -8,12 +8,13 @@
 #include <optional> // optional, nullopt
 #include "js-stdlib.h"
 #include "js-values.h"
+#include "midi-stream.h"
 
 struct JSMidi {
     static constexpr size_t SEND_BATCH_SIZE = 32;
 
     static JSValue messageEvent(JSContext* ctx, const uint8_t* bytes,
-        size_t size, double timeStamp) {
+        size_t size, double timeStamp, const char* input) {
         JSGCRef eventRef;
         JSValue* event = JS_PushGCRef(ctx, &eventRef);
         *event = JS_NewObject(ctx);
@@ -29,13 +30,18 @@ struct JSMidi {
                 JS_NewFloat64(ctx, timeStamp));
         }
 
+        if (succeeded) {
+            succeeded = JSValues::setProperty(ctx, event, "input",
+                JS_NewString(ctx, input));
+        }
+
         JSValue result = JS_PopGCRef(ctx, &eventRef);
 
         return succeeded ? result : JS_EXCEPTION;
     }
 
     static JSValue send(JSContext* ctx, int argc, JSValue* argv,
-        void (*write)(const uint8_t* bytes, size_t size)) {
+        MidiStream stream) {
         if (argc < 1 || !JSValues::isArrayLike(ctx, argv[0])) {
             return JS_ThrowTypeError(ctx, "%s",
                 "send() requires an array of bytes as its first argument");
@@ -47,7 +53,7 @@ struct JSMidi {
                 "send() only accepts 8-bit bytes");
         }
 
-        writeBytes(ctx, argv, numElements, write);
+        writeBytes(ctx, argv, numElements, stream);
 
         return JS_UNDEFINED;
     }
@@ -64,14 +70,14 @@ struct JSMidi {
     }
 
     static void writeBytes(JSContext* ctx, JSValue* argv, uint32_t numElements,
-        void (*write)(const uint8_t* bytes, size_t size)) {
+        MidiStream stream) {
         uint8_t bytes[SEND_BATCH_SIZE];
         size_t numBytes = 0;
         for (uint32_t i = 0; i < numElements; i++) {
             bytes[numBytes] = readByte(ctx, argv, i).value_or(0);
             numBytes++;
             if (numBytes == SEND_BATCH_SIZE || i == numElements - 1) {
-                write(bytes, numBytes);
+                stream.write(bytes, numBytes);
                 numBytes = 0;
             }
         }

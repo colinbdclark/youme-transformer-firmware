@@ -1,9 +1,10 @@
 // Copyright 2026 Lichen Community Systems Worker Cooperative Canada
 // SPDX-License-Identifier: BSD-3-Clause
 
-#include <cstdint> // uint32_t, uint8_t
+#include <cstdint> // uint32_t, uint64_t, uint8_t
 #include <cstring> // strlen
 #include <unity.h>
+#include "clock.h"
 #include "js-engine.h"
 #include "js-log.h"
 #include "js-stdlib.h"
@@ -11,9 +12,13 @@
 
 JSEngine<65536> js;
 
+static uint64_t readStoppedClock(void) {
+    return 0;
+}
+
 void setUp(void) {
     jsLog_clear();
-    js.init();
+    js.init(Clock{readStoppedClock});
 }
 
 void tearDown(void) {}

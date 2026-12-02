@@ -334,13 +334,39 @@ static const JSPropDef js_performance[] = {
 static const JSClassDef js_performance_obj =
     JS_OBJECT_DEF("Performance", js_performance);
 
-static const JSPropDef js_midi_output[] = {
-    JS_CFUNC_DEF("send", 1, js_midiOutput_send),
+static const JSPropDef js_trs_output[] = {
+    JS_CFUNC_DEF("send", 1, js_midiOutputs_trs_send),
     JS_PROP_END,
 };
 
-static const JSClassDef js_midi_output_obj =
-    JS_OBJECT_DEF("MIDIOutput", js_midi_output);
+static const JSClassDef js_trs_output_obj =
+    JS_OBJECT_DEF("MIDIOutput", js_trs_output);
+
+static const JSPropDef js_usb_device_output[] = {
+    JS_CFUNC_DEF("send", 1, js_midiOutputs_usbDevice_send),
+    JS_PROP_END,
+};
+
+static const JSClassDef js_usb_device_output_obj =
+    JS_OBJECT_DEF("MIDIOutput", js_usb_device_output);
+
+static const JSPropDef js_usb_host_output[] = {
+    JS_CFUNC_DEF("send", 1, js_midiOutputs_usbHost_send),
+    JS_PROP_END,
+};
+
+static const JSClassDef js_usb_host_output_obj =
+    JS_OBJECT_DEF("MIDIOutput", js_usb_host_output);
+
+static const JSPropDef js_midi_outputs[] = {
+    JS_PROP_CLASS_DEF("trs", &js_trs_output_obj),
+    JS_PROP_CLASS_DEF("usbDevice", &js_usb_device_output_obj),
+    JS_PROP_CLASS_DEF("usbHost", &js_usb_host_output_obj),
+    JS_PROP_END,
+};
+
+static const JSClassDef js_midi_outputs_obj =
+    JS_OBJECT_DEF("MIDIOutputs", js_midi_outputs);
 
 static const JSPropDef js_global_object[] = {
     JS_PROP_CLASS_DEF("Object", &js_object_class),
@@ -387,7 +413,7 @@ static const JSPropDef js_global_object[] = {
 
     JS_PROP_CLASS_DEF("console", &js_console_obj),
     JS_PROP_CLASS_DEF("performance", &js_performance_obj),
-    JS_PROP_CLASS_DEF("midiOutput", &js_midi_output_obj),
+    JS_PROP_CLASS_DEF("midiOutputs", &js_midi_outputs_obj),
     JS_CFUNC_DEF("print", 1, js_print),
     JS_CFUNC_DEF("gc", 0, js_gc),
 

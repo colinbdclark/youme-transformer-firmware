@@ -97,7 +97,7 @@ target_compile_options(mquickjs PRIVATE -Wno-format)
 set_source_files_properties(${MQUICKJS_PATH}/libm.c PROPERTIES COMPILE_OPTIONS -UNDEBUG)
 
 set(SOURCE_FILES
-    src/passthrough.cpp
+    src/main.cpp
     src/usb-midi-host-port.cpp
     src/usb-midi-device-port.cpp
     src/usb_descriptors.c
@@ -110,10 +110,15 @@ add_executable(${NAME}
 
 add_dependencies(${NAME} js_stdlib_table)
 
+set(BUILT_IN_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/scripts/forward.js CACHE FILEPATH "The JavaScript file to be compiled into the firmware")
+include(src/code-generation/script-header.cmake)
+configure_script_header(${BUILT_IN_SCRIPT} ${CMAKE_CURRENT_BINARY_DIR}/include/built-in-script.h BUILT_IN_SCRIPT)
+
 set_source_files_properties(${SOURCE_FILES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Wpedantic;-Wdouble-promotion;-Wshadow;-Wconversion;-Wsign-conversion")
 
 target_include_directories(${NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/include
+    ${CMAKE_CURRENT_BINARY_DIR}/include
 )
 
 target_link_libraries(${NAME}

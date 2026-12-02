@@ -59,10 +59,22 @@ static JSValue js_performance_now(JSContext *ctx, JSValue *this_val,
     return JS_NewFloat64(ctx, js_time_stamp());
 }
 
-static JSValue js_midiOutput_send(JSContext* ctx, JSValue* this_val,
+static JSValue js_midiOutputs_trs_send(JSContext* ctx, JSValue* this_val,
     int argc, JSValue* argv) {
     (void) this_val;
-    return js_sendMIDI(ctx, argc, argv);
+    return js_sendMIDI(ctx, JS_MIDI_OUTPUT_TRS, argc, argv);
+}
+
+static JSValue js_midiOutputs_usbDevice_send(JSContext* ctx,
+    JSValue* this_val, int argc, JSValue* argv) {
+    (void) this_val;
+    return js_sendMIDI(ctx, JS_MIDI_OUTPUT_USB_DEVICE, argc, argv);
+}
+
+static JSValue js_midiOutputs_usbHost_send(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val;
+    return js_sendMIDI(ctx, JS_MIDI_OUTPUT_USB_HOST, argc, argv);
 }
 
 // Micro QuickJS generates this table with code that causes warnings

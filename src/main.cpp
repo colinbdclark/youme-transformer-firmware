@@ -1,20 +1,24 @@
 // Copyright 2026 Lichen Community Systems Worker Cooperative Canada
 // SPDX-License-Identifier: BSD-3-Clause
 
+#include <cstddef> // size_t
 #include <cstdint> // uint8_t
-#include <cstring> // size_t, strlen
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
 #include "tusb.h"
 #include "signaletic-midi-parser.h"
+#include "built-in-script.h"
+#include "clock.h"
 #include "led.h"
-#include "midi-input-source.h"
-#include "midi-input.h"
 #include "midi-merger.h"
+#include "midi-receiver.h"
 #include "midi-source.h"
+#include "midi-stream.h"
+#include "script-midi-receiver.h"
+#include "script-midi-source.h"
+#include "script.h"
 #include "uart-midi-port.h"
 #include "usb-midi-device-port.h"
-#include "usb-midi-host-inputs.h"
 #include "usb-midi-host-port.h"
 #include "usb-midi-packet.h"
 #include "js-engine.h"
@@ -48,15 +52,8 @@ struct MidiSubsystem {
         "A merger queue must be large enough to fit the MIDI data contained in a USB MIDI packet.");
 
     enum SourceID : uint8_t {
-        UART_SOURCE,
-        USB_DEVICE_SOURCE,
-        SCRIPT_SOURCE,
-        FIRST_USB_HOST_SOURCE
+        SCRIPT_SOURCE
     };
-
-    static_assert(FIRST_USB_HOST_SOURCE +
-        CFG_TUH_MIDI * USB_MIDI_HOST_MAX_CABLES <= 256,
-        "Every host device and cable needs a distinct source ID and it must fit in one byte.");
 
     UARTMidiPort<SYSEX_BUFFER_SIZE> uartPort;
     USBMidiDevicePort<SYSEX_BUFFER_SIZE, USB_DEVICE_READ_BUFFER_SIZE>
@@ -67,35 +64,38 @@ struct MidiSubsystem {
     MidiMerger usbDeviceOutput = {{writeToUSBDevice}};
     MidiMerger usbHostOutput = {{writeToUSBHost}};
 
-    MidiInputSource uartInput;
-    MidiInputSource usbDeviceInput;
-    USBMidiHostInputs<CFG_TUH_MIDI, USB_MIDI_HOST_MAX_CABLES> usbHostInputs;
-    MidiInputSource scriptInput;
+    ScriptMidiReceiver uartScriptReceiver;
+    ScriptMidiReceiver usbDeviceScriptReceiver;
+    ScriptMidiReceiver usbHostScriptReceiver;
+    MidiReceiver* usbHostReceivers[CFG_TUH_MIDI][USB_MIDI_HOST_MAX_CABLES] = {};
 
-    MidiInput<SYSEX_BUFFER_SIZE> scriptParser;
+    ScriptMidiSource<SYSEX_BUFFER_SIZE> uartScriptSource;
+    ScriptMidiSource<SYSEX_BUFFER_SIZE> usbDeviceScriptSource;
+    ScriptMidiSource<SYSEX_BUFFER_SIZE> usbHostScriptSource;
 
     MidiSubsystem() = default;
     MidiSubsystem(const MidiSubsystem&) = delete;
 
-    void init(UARTConfig uartConfig, uint8_t usbHostDPPin,
-        void (*onInputMessage)(const uint8_t* message, size_t size)) {
-        MidiSource uartSource = {UART_SOURCE,
-            {&uartOutput, &usbDeviceOutput, &usbHostOutput}, onInputMessage};
-        MidiSource usbDeviceSource = {USB_DEVICE_SOURCE,
-            {&uartOutput, &usbHostOutput}, onInputMessage};
-        MidiSource scriptSource = {SCRIPT_SOURCE,
-            {&uartOutput, &usbDeviceOutput, &usbHostOutput}};
-        MidiSource usbHostSource = {FIRST_USB_HOST_SOURCE,
-            {&uartOutput, &usbDeviceOutput}, onInputMessage};
+    void init(UARTConfig uartConfig, uint8_t usbHostDPPin, Script script) {
+        const MidiMerger* const outputs[ScriptMidiReceiver::MAX_OUTPUTS] = {
+            &uartOutput, &usbDeviceOutput, &usbHostOutput
+        };
+        uartScriptReceiver.init("trs", outputs, script);
+        usbDeviceScriptReceiver.init("usbDevice", outputs, script);
+        usbHostScriptReceiver.init("usbHost", outputs, script);
+        for (size_t device = 0; device < CFG_TUH_MIDI; device++) {
+            for (size_t cable = 0; cable < USB_MIDI_HOST_MAX_CABLES; cable++) {
+                usbHostReceivers[device][cable] = &usbHostScriptReceiver;
+            }
+        }
 
-        uartInput.init(uartSource);
-        usbDeviceInput.init(usbDeviceSource);
-        scriptInput.init(scriptSource);
-        usbHostInputs.init(usbHostSource);
-        uartPort.init(uartInput.receiver, uartConfig);
-        usbDevicePort.init(usbDeviceInput.receiver);
-        usbHostPort.init(usbHostDPPin, usbHostInputs.receivers);
-        scriptParser.init(scriptInput.receiver);
+        uartScriptSource.init(SCRIPT_SOURCE, &uartOutput);
+        usbDeviceScriptSource.init(SCRIPT_SOURCE, &usbDeviceOutput);
+        usbHostScriptSource.init(SCRIPT_SOURCE, &usbHostOutput);
+
+        uartPort.init(uartScriptReceiver, uartConfig);
+        usbDevicePort.init(usbDeviceScriptReceiver);
+        usbHostPort.init(usbHostDPPin, usbHostReceivers);
     }
 
     void start() {
@@ -111,10 +111,6 @@ struct MidiSubsystem {
         usbDeviceOutput.tick();
         usbHostOutput.tick();
     }
-
-    void writeFromScript(const uint8_t* bytes, size_t size) {
-        scriptParser.parse(bytes, size);
-    }
 };
 
 MidiSubsystem midi;
@@ -125,11 +121,7 @@ USBMidiHostPortCallbacks& usbMidiHostPortCallbacks =
 
 LED mainLED;
 LED noteLED;
-JSEngine<8192> js;
-const char* src = "function onMIDI(event) {"
-    "var data = event.data; var type = data[0] & 0xF0;"
-    "if (type === 0x80 || type === 0x90) {"
-    "console.log('JS:', data[0], data[1], data[2]); } }";
+JSEngine<131072> js;
 
 size_t writeToUART(const uint8_t* bytes, size_t size) {
     return midi.uartPort.write(bytes, size);
@@ -151,22 +143,44 @@ void updateNoteLED(const uint8_t* message, size_t size) {
     }
 }
 
-void handleInputMessage(const uint8_t* message, size_t size) {
+void handleInputMessage(const char* input, const uint8_t* message,
+    size_t size) {
     updateNoteLED(message, size);
 
     JSValue args[] = {
-        JSMidi::messageEvent(js.ctx, message, size, js_time_stamp())
+        JSMidi::messageEvent(js.ctx, message, size, js_time_stamp(), input)
     };
 
     js.applyFn("onMIDI", args);
 }
 
-void writeFromScript(const uint8_t* bytes, size_t size) {
-    midi.writeFromScript(bytes, size);
+void writeFromScriptToUART(const uint8_t* bytes, size_t size) {
+    midi.uartScriptSource.write(bytes, size);
 }
 
-extern "C" JSValue js_sendMIDI(JSContext* ctx, int argc, JSValue* argv) {
-    return JSMidi::send(ctx, argc, argv, writeFromScript);
+void writeFromScriptToUSBDevice(const uint8_t* bytes, size_t size) {
+    midi.usbDeviceScriptSource.write(bytes, size);
+}
+
+void writeFromScriptToUSBHost(const uint8_t* bytes, size_t size) {
+    midi.usbHostScriptSource.write(bytes, size);
+}
+
+extern "C" JSValue js_sendMIDI(JSContext* ctx, enum js_midi_output output,
+    int argc, JSValue* argv) {
+    switch (output) {
+        case JS_MIDI_OUTPUT_TRS:
+            return JSMidi::send(ctx, argc, argv,
+                MidiStream{writeFromScriptToUART});
+        case JS_MIDI_OUTPUT_USB_DEVICE:
+            return JSMidi::send(ctx, argc, argv,
+                MidiStream{writeFromScriptToUSBDevice});
+        case JS_MIDI_OUTPUT_USB_HOST:
+            return JSMidi::send(ctx, argc, argv,
+                MidiStream{writeFromScriptToUSBHost});
+    }
+
+    return JS_UNDEFINED;
 }
 
 int main() {
@@ -180,12 +194,12 @@ int main() {
         .txGPIO = MIDI_UART_TX_GPIO,
         .rxGPIO = MIDI_UART_RX_GPIO
     };
-    midi.init(uartConfig, USB_HOST_DP_GPIO, handleInputMessage);
-    js.init();
+    midi.init(uartConfig, USB_HOST_DP_GPIO, Script{handleInputMessage});
+    js.init(Clock{time_us_64});
 
     midi.start();
 
-    js.eval(src, strlen(src));
+    js.eval(BUILT_IN_SCRIPT, sizeof(BUILT_IN_SCRIPT) - 1, BUILT_IN_SCRIPT_NAME);
     mainLED.on();
 
     while (true) {
