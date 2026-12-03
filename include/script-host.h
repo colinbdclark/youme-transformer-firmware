@@ -11,6 +11,7 @@
 #include "built-in-script.h"
 #include "clock.h"
 #include "console.h"
+#include "grouped-sector-flash-driver.hpp"
 #include "js-engine.h"
 #include "js-midi.h"
 #include "js-stdlib.h"
@@ -29,18 +30,23 @@
 
 struct ScriptHost {
     static constexpr size_t HEAP_SIZE = 131072;
-    static constexpr size_t NUM_SECTORS = 16;
-    static constexpr size_t START_SECTOR =
-        PICO_FLASH_SIZE_BYTES / FLASH_SECTOR_SIZE - NUM_SECTORS;
+    static constexpr size_t SECTORS_PER_GROUP = 8;
+    static constexpr size_t NUM_SECTORS = 2;
 
-    using Storage = Tread::LeveledStorage<Tread::RPPicoFlashDriver,
-        START_SECTOR, NUM_SECTORS>;
+    using Flash = Tread::GroupedSectorFlashDriver<Tread::RPPicoFlashDriver,
+        SECTORS_PER_GROUP>;
+
+    static constexpr size_t START_SECTOR =
+        PICO_FLASH_SIZE_BYTES / Flash::Geometry.sectorSize - NUM_SECTORS;
+
+    using Storage = Tread::LeveledStorage<Flash, START_SECTOR, NUM_SECTORS>;
 
     static_assert(StoredScript::MAX_RECORD_SIZE == Storage::maxDataSize,
         "The stored script's buffer must match the largest record in the script partition.");
 
     JSEngine<HEAP_SIZE> engine;
     Tread::RPPicoFlashDriver flash;
+    Flash groupedFlash;
     Storage storage;
     StoredScript storedScript;
     ScriptStartup startup;
@@ -54,6 +60,7 @@ struct ScriptHost {
         engine.init(clock, outputs,
             ScriptConsole{utils::bind<&Console::write>(&console)});
         flash.init();
+        groupedFlash.init(&flash);
         storedScript.init(ScriptPartitionReader{
             utils::bind<&Storage::read>(&storage),
             utils::bind<&ScriptHost::hasDamagedNewerRecord>(this)});
@@ -67,7 +74,7 @@ struct ScriptHost {
     }
 
     [[nodiscard]] StoredScriptStatus start() {
-        return startup.run(storage.init(&flash));
+        return startup.run(storage.init(&groupedFlash));
     }
 
     bool hasDamagedNewerRecord() const {

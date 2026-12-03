@@ -30,7 +30,7 @@ Numbers are 4 bytes long, with the least significant byte first.
 
 | Command | Request | Payload | Example payload | Example message |
 |---|---|---|---|---|
-| `01` | Begin | Length of the source in bytes, from 0 to 4075 | `06 00 00 00` | `F0 7D 59 4D 01 01 00 06 00 00 00 F7` |
+| `01` | Begin | Length of the source in bytes, from 0 to 32747 | `06 00 00 00` | `F0 7D 59 4D 01 01 00 06 00 00 00 F7` |
 | `02` | Data | Up to 256 bytes of the source | `76 61 72 20 61 3B` (`var a;`) | `F0 7D 59 4D 01 02 00 76 61 72 20 61 3B F7` |
 | `03` | End | CRC-32 of the source, as calculated by zlib | `B7 8C 7D FC` | `F0 7D 59 4D 01 03 0B 37 0C 7D 7C F7` |
 
@@ -43,7 +43,7 @@ A YouMe Transformer will reply to each request with the request's command and a 
 | `00` | Success | Begin, data, or end |
 | `01` | Unsupported version, command, or payload | Any request |
 | `02` | Out of order: data or end without a begin, data beyond the length, or end before all the data | Data or end |
-| `03` | Source longer than 4075 bytes | Begin |
+| `03` | Source longer than 32747 bytes | Begin |
 | `04` | Checksum mismatch; the stored script doesn't change | End |
 | `05` | Script failed to load; it isn't stored, and the stored script runs again | End |
 | `06` | Flash write failed; the new script runs until the next startup | End |

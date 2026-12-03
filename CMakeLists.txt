@@ -122,6 +122,7 @@ target_include_directories(${NAME} SYSTEM PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/lib/lichen-cpp/include
     ${CMAKE_CURRENT_LIST_DIR}/lib/tread/include
     ${CMAKE_CURRENT_LIST_DIR}/lib/tread/drivers/rp-pico/include
+    ${CMAKE_CURRENT_LIST_DIR}/lib/tread/drivers/grouped-sector
 )
 
 target_link_libraries(${NAME}

@@ -9,6 +9,7 @@
 #include <unity.h>
 #include "console.h"
 #include "midi-stream.h"
+#include "grouped-sector-flash-driver.hpp"
 #include "mock-flash-driver.hpp"
 #include "script-loader.h"
 #include "script-partition-reader.h"
@@ -21,11 +22,13 @@
 #include "tread.hpp"
 #include "utils/result.hpp"
 
-using ScriptStorage = Tread::LeveledStorage<Tread::MockFlashDriver, 0, 16>;
+using ScriptFlash = Tread::GroupedSectorFlashDriver<Tread::MockFlashDriver, 8>;
+using ScriptStorage = Tread::LeveledStorage<ScriptFlash, 0, 2>;
 
 constexpr char BUILT_IN_SOURCE[] = "var builtIn;";
 
 Tread::MockFlashDriver flash;
+ScriptFlash scriptFlash;
 ScriptStorage storage;
 StoredScript storedScript;
 Console console;
@@ -143,7 +146,8 @@ static void assertStoredSource(const char* expected) {
 
 void setUp(void) {
     flash.init();
-    TEST_ASSERT_TRUE(storage.init(&flash) == Tread::Status::Success);
+    scriptFlash.init(&flash);
+    TEST_ASSERT_TRUE(storage.init(&scriptFlash) == Tread::Status::Success);
     isWriteFailing = false;
     runNamesLength = 0;
     runNames[0] = '\0';
@@ -188,7 +192,7 @@ void test_ScriptLoader_repliesTooLargeToScriptLongerThanARecord(void) {
     sendNumber(ScriptProtocol::BEGIN, ScriptLoader::MAX_SOURCE_SIZE);
 
     assertReply(ScriptProtocol::BEGIN, ScriptProtocol::SUCCESS);
-    TEST_ASSERT_EQUAL_size_t(4075, ScriptLoader::MAX_SOURCE_SIZE);
+    TEST_ASSERT_EQUAL_size_t(32747, ScriptLoader::MAX_SOURCE_SIZE);
 }
 
 void test_ScriptLoader_repliesChecksumMismatchAndKeepsStoredScript(void) {

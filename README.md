@@ -214,7 +214,7 @@ To remove the stored script and revert to the built-in script:
 ```
 If more than one board is connected, specify `--port NAME`.
 
-Currently, a script can be a maximum of 4075 bytes in size. 
+A script can be a maximum of 32747 bytes in size. 
 
 ### Load a Script from a Web Page
 

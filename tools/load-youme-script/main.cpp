@@ -170,14 +170,28 @@ static bool sendRequests(ScriptUpload& upload, RtMidiOut& output,
     return true;
 }
 
+// Prevent RtMidi's default behaviour of connecting to JACK
+// when no other API has ports.
+static RtMidi::Api platformApi() {
+    std::vector<RtMidi::Api> apis;
+    RtMidi::getCompiledApi(apis);
+    for (RtMidi::Api api : apis) {
+        if (api != RtMidi::UNIX_JACK && api != RtMidi::RTMIDI_DUMMY) {
+            return api;
+        }
+    }
+
+    return RtMidi::UNSPECIFIED;
+}
+
 static bool sendScript(const Options& options, const std::string& source) {
-    RtMidiIn input;
+    RtMidiIn input(platformApi());
     std::optional<unsigned int> inputPort = findPort(input, options.portName);
     if (!inputPort) {
         return false;
     }
 
-    RtMidiOut output;
+    RtMidiOut output(platformApi());
     std::optional<unsigned int> outputPort = findPort(output, options.portName);
     if (!outputPort) {
         return false;

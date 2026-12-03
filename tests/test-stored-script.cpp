@@ -6,17 +6,20 @@
 #include <cstring> // memcpy, memset, strlen
 #include <string_view> // string_view
 #include <unity.h>
+#include "grouped-sector-flash-driver.hpp"
 #include "mock-flash-driver.hpp"
 #include "script-partition-reader.h"
 #include "stored-script.h"
 #include "tread.hpp"
 #include "utils/result.hpp"
 
-using ScriptStorage = Tread::LeveledStorage<Tread::MockFlashDriver, 0, 16>;
+using ScriptFlash = Tread::GroupedSectorFlashDriver<Tread::MockFlashDriver, 8>;
+using ScriptStorage = Tread::LeveledStorage<ScriptFlash, 0, 2>;
 
 static_assert(StoredScript::MAX_RECORD_SIZE == ScriptStorage::maxDataSize);
 
 Tread::MockFlashDriver flash;
+ScriptFlash scriptFlash;
 ScriptStorage storage;
 StoredScript storedScript;
 
@@ -45,7 +48,7 @@ static void damageNewestRecord(void) {
     size_t dataAddress = storage.recordAddress(storage.state.activeSector,
         storage.state.activePage) + ScriptStorage::headerSize;
     flash.buffer[dataAddress] ^= 0xFF;
-    TEST_ASSERT_TRUE(storage.init(&flash) == Tread::Status::Success);
+    TEST_ASSERT_TRUE(storage.init(&scriptFlash) == Tread::Status::Success);
 }
 
 static Tread::Status failToRead(uint8_t* data, size_t maxSize,
@@ -64,7 +67,8 @@ static void assertNoScript(Tread::Status expected) {
 
 void setUp(void) {
     flash.init();
-    TEST_ASSERT_TRUE(storage.init(&flash) == Tread::Status::Success);
+    scriptFlash.init(&flash);
+    TEST_ASSERT_TRUE(storage.init(&scriptFlash) == Tread::Status::Success);
     storedScript.init(ScriptPartitionReader{utils::bind<readStorage>(),
         utils::bind<hasDamagedNewerRecord>()});
 }
@@ -135,7 +139,7 @@ void test_StoredScript_hasNoDamagedNewerScriptWhenEveryScriptIsIntact(void) {
     storeScript("var older;");
     storeScript("var newer;");
 
-    TEST_ASSERT_TRUE(storage.init(&flash) == Tread::Status::Success);
+    TEST_ASSERT_TRUE(storage.init(&scriptFlash) == Tread::Status::Success);
 
     TEST_ASSERT_FALSE(storedScript.hasDamagedNewerScript());
 }

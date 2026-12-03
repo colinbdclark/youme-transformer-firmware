@@ -7,6 +7,7 @@
 #include <string_view> // string_view
 #include <unity.h>
 #include "console.h"
+#include "grouped-sector-flash-driver.hpp"
 #include "mock-flash-driver.hpp"
 #include "script-partition-reader.h"
 #include "script-runner.h"
@@ -15,11 +16,13 @@
 #include "terminal.h"
 #include "tread.hpp"
 
-using ScriptStorage = Tread::LeveledStorage<Tread::MockFlashDriver, 0, 16>;
+using ScriptFlash = Tread::GroupedSectorFlashDriver<Tread::MockFlashDriver, 8>;
+using ScriptStorage = Tread::LeveledStorage<ScriptFlash, 0, 2>;
 
 constexpr char BUILT_IN_SOURCE[] = "var builtIn;";
 
 Tread::MockFlashDriver flash;
+ScriptFlash scriptFlash;
 ScriptStorage storage;
 StoredScript storedScript;
 Console console;
@@ -78,12 +81,13 @@ static void damageNewestRecord(void) {
     size_t dataAddress = storage.recordAddress(storage.state.activeSector,
         storage.state.activePage) + ScriptStorage::headerSize;
     flash.buffer[dataAddress] ^= 0xFF;
-    TEST_ASSERT_TRUE(storage.init(&flash) == Tread::Status::Success);
+    TEST_ASSERT_TRUE(storage.init(&scriptFlash) == Tread::Status::Success);
 }
 
 void setUp(void) {
     flash.init();
-    TEST_ASSERT_TRUE(storage.init(&flash) == Tread::Status::Success);
+    scriptFlash.init(&flash);
+    TEST_ASSERT_TRUE(storage.init(&scriptFlash) == Tread::Status::Success);
     storedScript.init(ScriptPartitionReader{utils::bind<readStorage>(),
         utils::bind<hasDamagedNewerRecord>()});
     consoleTextLength = 0;

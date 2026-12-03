@@ -92,7 +92,7 @@ configure_script_header(${REPOSITORY_DIR}/scripts/transpose.js ${CMAKE_CURRENT_B
 
 add_library(firmware-host INTERFACE)
 target_include_directories(firmware-host INTERFACE ${REPOSITORY_DIR}/include ${REPOSITORY_DIR}/tools/load-youme-script ${CMAKE_CURRENT_BINARY_DIR}/include)
-target_include_directories(firmware-host SYSTEM INTERFACE ${REPOSITORY_DIR}/lib/lichen-cpp/include ${REPOSITORY_DIR}/lib/tread/include ${REPOSITORY_DIR}/lib/tread/drivers/mock)
+target_include_directories(firmware-host SYSTEM INTERFACE ${REPOSITORY_DIR}/lib/lichen-cpp/include ${REPOSITORY_DIR}/lib/tread/include ${REPOSITORY_DIR}/lib/tread/drivers/grouped-sector ${REPOSITORY_DIR}/lib/tread/drivers/mock)
 target_sources(firmware-host INTERFACE ${REPOSITORY_DIR}/src/js-engine-bindings.cpp)
 target_link_libraries(firmware-host INTERFACE js-stdlib-host signaletic_midi_parser)
 

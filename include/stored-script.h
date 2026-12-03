@@ -13,7 +13,7 @@
 
 struct StoredScript {
     static constexpr uint8_t FORMAT_VERSION = 1;
-    static constexpr size_t MAX_RECORD_SIZE = 4096 - sizeof(Tread::RecordHeader);
+    static constexpr size_t MAX_RECORD_SIZE = 32 * 1024 - sizeof(Tread::RecordHeader);
 
     ScriptPartitionReader partition = {};
     // The buffer is one byte larger because Micro QuickJS's parser needs a NUL byte at the end.
