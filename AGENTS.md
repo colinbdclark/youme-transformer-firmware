@@ -70,7 +70,7 @@ Implement functionality test-first. Write one test at a time, watch it fail, and
 
 The host tests use the Unity framework in `lib/unity`. Each `tests/test-*.c` or `tests/test-*.cpp` file builds into its own test program, with its own `main()`. Add the source files under test to the `firmware-host` library in `tests/CMakeLists.txt`. Keep code that needs tests separate from code that calls the Pico SDK or TinyUSB, so that it builds on the host.
 
-Code that calls Micro QuickJS' API can be built on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation. As a result, tests will fail if code uses a `JSValue` after its object is moved. `src/js-stdlib.c` calls the Pico SDK, so it can't be used on the host. Instead, host tests use Micro QuickJS's `mqjs` REPL standard library instead of the firmware's. JavaScript in the tests cannot, as a result, call firmware functions such as `midiOutputs.trs.send()`. `jsLog_text()` returns text written by the engine and `console.log` since the last `jsLog_clear()`.
+Code that calls Micro QuickJS' API can be built on the host. The host tests compile Micro QuickJS with `DEBUG_GC`, which moves every object at each allocation. As a result, tests will fail if code uses a `JSValue` after its object is moved. `src/js-stdlib.c` calls the Pico SDK, so it can't be used on the host. Instead, host tests use Micro QuickJS's `mqjs` REPL standard library instead of the firmware's. JavaScript in the tests cannot, as a result, call firmware functions such as `midiOutputs.trs.send()`. The host tests compile `src/js-engine-bindings.cpp`, so a test can call `js_sendMIDI()` and `js_write_console()` directly. `jsLog_text()` returns text written by the engine and `console.log` since the last `jsLog_clear()`. Text written by the engine also reaches the `ScriptConsole` passed to `JSEngine::init()`.
 
 ### Test procedure
 
@@ -119,6 +119,7 @@ Name a function for what it does, and reserve `tick()` for one kind of function:
 - In C, declare structs as `struct foo {}`. Use `typedef` only when it is necessary.
 - In C++, declare types with `struct`, not `class`, and keep their members public.
 - In C++, give a value that may be absent the type `std::optional`, instead of reserving a value such as `-1` or `0xFF` to mean that there is none. A pointer already uses `nullptr` to mean none. Read an optional with `*` after checking it, or with `value_or()`. Do not call `value()`, because the firmware is compiled without exceptions, so `value()` on an empty optional aborts the program.
+- In C++, when a caller needs the reason that a value is absent, return a `utils::Result` from lichen-cpp. Its `value` is a `std::optional`, and its `status` is the operation's status, which is `Ok` when the operation succeeds.
 - Use 32-bit `float` for audio samples. Use `double` in the audio path only when `float` cannot meet a specific quality requirement.
 
 ### Includes
@@ -178,9 +179,12 @@ Write only the comments that are allowed by [Documentation](#documentation).
 In C and C++, express calling rules in the code where practical. Write a doc comment only for a constraint that cannot be expressed in code. An execution context is the situation that code runs in: a core, the main loop, an interrupt handler, or TinyUSB's callbacks.
 
 - Components declare what they need from other components as role types ("views" of components that provide a partial or use-specific subset of a component's functionality), values, or references to whole components that they use broadly. A component never depends on which components use it.
-- A role type is a small struct of callbacks or function pointers, defined in its own header and named for its role in the domain, such as `MidiOutput`, rather than for a mechanism.
+- A role type is a small struct of `utils::Callback`s from lichen-cpp, defined in its own header and named for its role in the domain, such as `MidiOutput`, rather than for a mechanism.
 - The application builds each role from the component that provides the required functionality. That component never includes the role's header. A role for one execution context is built only from that context's struct.
+- Bind a role's callback to a component's method with `utils::bind<&Type::method>(&component)`, and to a free or static function with `utils::bind<function>()`. Tests bind fakes the same way.
 - `init()` initializes a component from configuration, hardware, and dependencies. An initialization function stores dependencies without calling them, and does not call other components. It may return a value produced during initialization, such as the board's ID, which a dependent component takes in its own `init()` function.
+- Separate allocation from initialization. Do not write a constructor with a body. A default member initializer gives only a constant value, such as `= {}` or a callback bound to a static function, and never refers to another member. `init()` does the rest of the initialization. A struct that deletes its copy constructor declares `X() = default;` so that it can still be allocated statically.
+- If `init()` can fail, it returns a status and is marked `[[nodiscard]]`. Its caller passes the status on from its own `init()`, or reports it at start-up.
 - Start-up is the point where dependencies are injected. Every component is initialized before any component is started. Start-up launches cores, starts the USB stacks, and starts timers. Components call each other only after start-up is complete. Start-up itself may use a component once the component is initialized.
 - Declare each subsystem's components and roles in one struct, bound at compile time.
 - When more than one execution context uses something, such as a queue between the cores or a component called by both an interrupt handler and the main loop, give it one nested struct for each context, named for the context, with only that context's operations. Store each struct once, pass it by reference, and give each context's entry function only its own structs. Delete the copy constructor of a struct that contains a queue's reader or writer, or whose functions are bound as callbacks.
@@ -194,6 +198,7 @@ Write only these:
 - Doc comments for constraints that cannot be expressed in code, as described in [Constraints in code](#constraints-in-code). Examples include values that must match another component, hardware limits, lifetimes, the context of an entry point that cannot take parameters, such as an interrupt handler or a TinyUSB callback, and intended behaviour that looks like a bug. Use one sentence for each.
 - A one-line unit note, such as `// Microseconds.`, where a name does not make the unit obvious.
 - The comment after each standard library `#include`, as described in [Includes](#includes).
+- A reference for each interface used by programs outside the firmware, such as the SysEx protocol in `docs/sysex-protocol.md`. Write only its essential details, such as message formats, byte values, and examples, and leave explanations and other prose to the developer. Give each format an example, and use prose only for what the examples cannot show. Give each part of the reference its own heading. Put each sequence of messages in a code block, with one message per line. Update it when the interface changes.
 
 Do not write doc comments or documentation that describe how code works or what it does, even where neighbouring declarations have them. Keep the firmware's architecture out of this repository's documentation.
 
@@ -210,19 +215,23 @@ Describe how things work now and what to do. When you revise a document or comme
 
 Explain the reason for an implementation only when the reason is a constraint. Discuss alternatives with the developer while a decision is open.
 
+Follow the purpose of a request about form, not only its wording. When the developer asks for a format, such as tables, use it for the content that it suits, and give the rest the form that suits it. Tell the developer where you did.
+
 - Use concrete nouns and verbs, such as "includes" rather than "carries" and "provides" rather than "exposes". Keep technical terms that make the meaning clearer.
 - Do not write sentences that repeat a heading, command, or nearby explanation. Do not write comments that restate the next line of code.
 - Put prerequisites before commands. Say where to run each command and what each argument or environment variable selects. Put each step of a multi-step procedure in its own code block. Check paths and examples against the implementation.
 - Do not put comments in console examples. Describe the command in the sentence before its code block.
+- Use a table only for data that has the same fields in every row, such as byte values, message formats, or examples. Write rules, procedures, and explanations as sentences or lists. Do not put a rule in a table's row or column heading.
 - Distinguish what is intended from what has been tested. A successful build does not show that the firmware works.
 - Explain each thing in one place, and link to it from elsewhere.
+- When the developer says a passage is unclear, restructure it rather than rewording it, and check whether nearby sections have the same problem.
 - Use the serial comma: "words, images, and credits."
 - In Markdown files, GitHub issues, pull request descriptions, and comments, put each paragraph and each list item on a single line. Do not wrap lines at a fixed width. Reflow an existing wrapped paragraph only when you revise it.
 - Use only ASCII characters in documentation and code comments. Write "section", "by", "->", and "--" instead of symbols such as `§`, `×`, `→`, and `—`.
 
 ### Sentence structure
 
-Ascribe an action only to the component, program, or person that performs it, never to a condition, measurement, or data structure. Put a condition in an "if" or "when" clause, which may come first. Refer to other documents in the passive voice: "which is described in [Generating the Micro QuickJS Headers]", not "which [Generating the Micro QuickJS Headers] describes." Keep sentences short. Define each term in its own sentence, and avoid long chains of qualifications.
+Ascribe an action only to the component, program, or person that performs it, never to a condition, measurement, or data structure. Use the passive voice when the actor doesn't matter, such as in a description of a data format. Put a condition in an "if" or "when" clause, which may come first. Refer to other documents in the passive voice: "which is described in [Generating the Micro QuickJS Headers]", not "which [Generating the Micro QuickJS Headers] describes." Keep sentences short. Define each term in its own sentence, and avoid long chains of qualifications.
 
 - Not "A full buffer triggers a chunk callback," but "When the SysEx buffer is full and another byte arrives, the parser passes the buffer's contents to the chunk callback."
 - Not "Unmounted ports drop writes," but "If the USB device port is not mounted, its `write()` function discards the bytes without counting them as dropped."

@@ -5,7 +5,8 @@
 
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t
+#include "utils/callback.hpp"
 
 struct MidiStream {
-    void (*write)(const uint8_t* bytes, size_t size);
+    utils::Callback<void(const uint8_t* bytes, size_t size)> write;
 };

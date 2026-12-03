@@ -27,8 +27,9 @@ extern USBMidiDevicePortCallbacks& usbMidiDevicePortCallbacks;
 template<size_t sysexBufferSize = 32,
     size_t readBufferSize = 4>
 struct USBMidiDevicePort: public MidiPort<sysexBufferSize, readBufferSize> {
-    USBMidiDevicePortCallbacks callbacks = {&this->input.parser};
-    USBMidiWriter writer = {{writeStream, writePacket, isConnected}};
+    USBMidiDevicePortCallbacks callbacks = {};
+    USBMidiWriter writer = {{utils::bind<writeStream>(),
+        utils::bind<writePacket>(), utils::bind<isConnected>()}};
 
     USBMidiDevicePort() = default;
     USBMidiDevicePort(const USBMidiDevicePort&) = delete;
@@ -47,8 +48,9 @@ struct USBMidiDevicePort: public MidiPort<sysexBufferSize, readBufferSize> {
         return tud_midi_mounted();
     }
 
-    void init(MidiReceiver& midiReceiver) {
+    void init(MidiReceiver midiReceiver) {
         this->input.init(midiReceiver);
+        callbacks.midiParser = &this->input.parser;
     }
 
     void start() {

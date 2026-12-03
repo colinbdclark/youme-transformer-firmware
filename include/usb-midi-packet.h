@@ -8,7 +8,6 @@
 #include "signaletic-midi-parser.h"
 
 struct USBMidiPacket {
-    // USB MIDI 1.0 code index numbers.
     static constexpr uint8_t SYSEX_START_OR_CONTINUE = 0x4;
     static constexpr uint8_t SINGLE_BYTE_SYSTEM_COMMON_OR_SYSEX_END = 0x5;
     static constexpr uint8_t SYSEX_END_WITH_TWO_BYTES = 0x6;

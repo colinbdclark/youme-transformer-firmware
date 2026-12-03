@@ -60,7 +60,8 @@ static void flush() {
     fake.numFlushes++;
 }
 
-USBMidiWriter writer = {{writeStream, writePacket, isConnected, flush}};
+USBMidiWriter writer = {{utils::bind<writeStream>(), utils::bind<writePacket>(),
+    utils::bind<isConnected>(), utils::bind<flush>()}};
 
 static void assertWrite(size_t index, bool isPacket, const uint8_t* bytes,
     size_t size) {
@@ -158,7 +159,8 @@ void test_USBMidiWriter_flushesAfterWriting(void) {
 }
 
 void test_USBMidiWriter_defaultsToConnectedWithoutFlush(void) {
-    USBMidiWriter writerWithDefaults = {{writeStream, writePacket}};
+    USBMidiWriter writerWithDefaults = {{utils::bind<writeStream>(),
+        utils::bind<writePacket>()}};
     const uint8_t bytes[] = {0x90, 0x3C, 0x40};
 
     size_t numWritten = writerWithDefaults.write(bytes, sizeof(bytes));

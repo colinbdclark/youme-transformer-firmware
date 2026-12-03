@@ -16,8 +16,8 @@ MidiSource source;
 void setUp(void) {
     memset(fakes, 0, sizeof(fakes));
     memset(&heard, 0, sizeof(heard));
-    mergers[0] = MidiMerger{{writeFirstFake}};
-    mergers[1] = MidiMerger{{writeSecondFake}};
+    mergers[0] = MidiMerger{{utils::bind<writeFirstFake>()}};
+    mergers[1] = MidiMerger{{utils::bind<writeSecondFake>()}};
     source = MidiSource{1, {&mergers[0], &mergers[1]}};
 }
 
@@ -44,7 +44,7 @@ void test_MidiSource_routesSysexToEveryDestination(void) {
 }
 
 void test_MidiSource_callsOnMessageForEachMessage(void) {
-    source.onMessage = hear;
+    source.onMessage = utils::bind<hear>();
     const uint8_t message[] = {0x90, 0x3C, 0x40};
     const uint8_t clock[] = {0xF8};
     const uint8_t sysex[] = {0xF0, 0x01, 0xF7};

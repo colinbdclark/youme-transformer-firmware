@@ -6,7 +6,8 @@
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t
 #include "tread.hpp"
+#include "utils/callback.hpp"
 
-struct ScriptPartition {
-    Tread::Status (*read)(uint8_t* data, size_t maxSize, size_t* bytesRead);
+struct ScriptPartitionWriter {
+    utils::Callback<Tread::Status(const uint8_t* data, size_t size)> write;
 };

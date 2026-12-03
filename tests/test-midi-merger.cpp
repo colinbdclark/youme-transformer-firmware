@@ -73,7 +73,7 @@ static void assertNoteOnsAt(size_t offset, size_t numMessages) {
 void setUp(void) {
     memset(&fake, 0, sizeof(fake));
     fake.space = SIZE_MAX;
-    merger = MidiMerger{{writeFake}};
+    merger = MidiMerger{{utils::bind<writeFake>()}};
 }
 
 void tearDown(void) {}

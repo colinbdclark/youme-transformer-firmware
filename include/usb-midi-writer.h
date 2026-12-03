@@ -27,17 +27,12 @@ struct USBMidiWriter {
     }
 
     /**
-     * Writes MIDI bytes to a USB MIDI output.
-     *
      * TinyUSB erroneously writes a realtime byte during an in-progress SysEx stream
      * into a SysEx packet. To avoid this, realtime bytes are sent in their own packets.
-     *
-     * @return the number of bytes, from the start of bytes, that were written
      */
     size_t write(const uint8_t* bytes, size_t size) {
         if (!output.isConnected()) {
-            // The output isn't connected, so discard the bytes.
-            // Without discarding, they would remain queued until the output is connected.
+            // Bytes are reported as they are written so that the merger doesn't leave them queued until the output is connected.
             return size;
         }
 

@@ -4,8 +4,9 @@
 #pragma once
 
 #include <cstdint> // uint64_t
+#include "utils/callback.hpp"
 
 struct Clock {
     // Microseconds since the board started.
-    uint64_t (*now)();
+    utils::Callback<uint64_t()> now;
 };

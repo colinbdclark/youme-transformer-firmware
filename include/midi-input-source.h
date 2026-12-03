@@ -3,18 +3,23 @@
 
 #pragma once
 
+#include "midi-receiver.h"
 #include "midi-source.h"
-#include "midi-source-receiver.h"
+#include "utils/callback.hpp"
 
 struct MidiInputSource {
     MidiSource source;
-    MidiSourceReceiver receiver;
+    MidiReceiver receiver;
 
     MidiInputSource() = default;
     MidiInputSource(const MidiInputSource&) = delete;
 
     void init(const MidiSource& config) {
         source = config;
-        receiver = MidiSourceReceiver::forSource(&source);
+        receiver = MidiReceiver{
+            utils::bind<&MidiSource::writeMessage>(&source),
+            utils::bind<&MidiSource::writeSysexChunk>(&source),
+            utils::bind<&MidiSource::endSysex>(&source),
+            utils::bind<&MidiSource::hasRoomToParse>(&source)};
     }
 };

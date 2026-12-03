@@ -31,7 +31,7 @@ static void writeFakePin(uint8_t pin, bool isHigh) {
 
 void setUp(void) {
     fakePins = FakePins{};
-    led.init(25, OutputPins{configureFakePin, writeFakePin});
+    led.init(25, OutputPins{utils::bind<configureFakePin>(), utils::bind<writeFakePin>()});
 }
 
 void tearDown(void) {}

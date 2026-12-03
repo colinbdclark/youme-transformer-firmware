@@ -34,8 +34,8 @@ JSValue js_init_context(JSContext* ctx) {
 }
 
 void js_log_func(void* opaque, const void* buf, size_t buf_len) {
-    (void) opaque;
     appendToLog(buf, buf_len);
+    js_write_console(opaque, (const char*) buf, buf_len);
 }
 
 static JSValue js_print(JSContext* ctx, JSValue* this_val,
@@ -71,6 +71,22 @@ static JSValue js_date_now(JSContext* ctx, JSValue* this_val,
     int argc, JSValue* argv) {
     (void) this_val; (void) argc; (void) argv;
     return JS_NewInt32(ctx, 0);
+}
+
+static JSValue js_date_constructor(JSContext* ctx, JSValue* this_val,
+    int argc, JSValue* argv) {
+    (void) this_val;
+    argc &= ~FRAME_CF_CTOR;
+    double time = 0;
+    if (argc == 1 && JS_IsNumber(ctx, argv[0])) {
+        if (JS_ToNumber(ctx, &time, argv[0])) {
+            return JS_EXCEPTION;
+        }
+    } else if (argc != 0) {
+        return JS_ThrowTypeError(ctx, "%s", "unsupported Date() parameter");
+    }
+
+    return JS_NewDate(ctx, time);
 }
 
 static JSValue js_performance_now(JSContext* ctx, JSValue* this_val,

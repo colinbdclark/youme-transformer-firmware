@@ -31,11 +31,6 @@
 extern "C" {
 #endif
 
-//--------------------------------------------------------------------
-// COMMON CONFIGURATION
-//--------------------------------------------------------------------
-
-// defined by compiler flags for flexibility
 #ifndef CFG_TUSB_MCU
 #error CFG_TUSB_MCU must be defined
 #endif
@@ -51,16 +46,6 @@ extern "C" {
 #define CFG_TUSB_OS                 OPT_OS_PICO
 #endif
 
-// CFG_TUSB_DEBUG is defined by compiler in DEBUG build
-// #define CFG_TUSB_DEBUG           0
-
-/* USB DMA on some MCUs can only access a specific SRAM region with restriction on alignment.
- * Tinyusb use follows macros to declare transferring memory so that they can be put
- * into those specific section.
- * e.g
- * - CFG_TUSB_MEM SECTION : __attribute__ (( section(".usb_ram") ))
- * - CFG_TUSB_MEM_ALIGN   : __attribute__ ((aligned(4)))
- */
 #ifndef CFG_TUSB_MEM_SECTION
 #define CFG_TUSB_MEM_SECTION
 #endif
@@ -69,26 +54,18 @@ extern "C" {
 #define CFG_TUSB_MEM_ALIGN          __attribute__ ((aligned(4)))
 #endif
 
-// Enable Device stack, Default is max speed that hardware controller could support with on-chip PHY
 #define CFG_TUD_ENABLED       1
 #define CFG_TUD_MAX_SPEED     OPT_MODE_DEFAULT_SPEED
 
-// Enable Host stack, Default is max speed that hardware controller could support with on-chip PHY
 #define CFG_TUH_ENABLED       1
 #define CFG_TUH_MAX_SPEED     OPT_MODE_DEFAULT_SPEED
 
-// Use pico-pio-usb as host controller for raspberry rp2040
 #define CFG_TUH_RPI_PIO_USB   1
-
-//--------------------------------------------------------------------
-// DEVICE CONFIGURATION
-//--------------------------------------------------------------------
 
 #ifndef CFG_TUD_ENDPOINT0_SIZE
 #define CFG_TUD_ENDPOINT0_SIZE    64
 #endif
 
-//------------- CLASS -------------//
 #define CFG_TUD_CDC             1
 #define CFG_TUD_CDC_RX_BUFSIZE  64
 #define CFG_TUD_CDC_TX_BUFSIZE  256
@@ -97,31 +74,17 @@ extern "C" {
 #define CFG_TUD_MIDI            1
 #define CFG_TUD_VENDOR          0
 
-// MIDI FIFO size of TX and RX
 #define CFG_TUD_MIDI_RX_BUFSIZE   (TUD_OPT_HIGH_SPEED ? 512 : 64)
 #define CFG_TUD_MIDI_TX_BUFSIZE   (TUD_OPT_HIGH_SPEED ? 512 : 64)
 
-//--------------------------------------------------------------------
-// HOST CONFIGURATION
-//--------------------------------------------------------------------
-
-//------------------------- Board Specific --------------------------
-
-// RHPort number used for host can be defined by board.mk, default to port 0
 #ifndef BOARD_TUH_RHPORT
 #define BOARD_TUH_RHPORT      0
 #endif
 
-// RHPort max operational speed can defined by board.mk
 #ifndef BOARD_TUH_MAX_SPEED
 #define BOARD_TUH_MAX_SPEED   OPT_MODE_DEFAULT_SPEED
 #endif
 
-//--------------------------------------------------------------------
-// Driver Configuration
-//--------------------------------------------------------------------
-
-// Size of buffer to hold descriptors and other data used for enumeration
 #define CFG_TUH_ENUMERATION_BUFSIZE 256
 
 #ifndef CFG_TUH_MEM_SECTION
@@ -133,8 +96,7 @@ extern "C" {
 #endif
 
 #define CFG_TUH_HUB                 1
-// max device support (excluding hub device)
-#define CFG_TUH_DEVICE_MAX          (CFG_TUH_HUB ? 4 : 1) // hub typically has 4 ports
+#define CFG_TUH_DEVICE_MAX          (CFG_TUH_HUB ? 4 : 1)
 
 #define CFG_TUH_MIDI                CFG_TUH_DEVICE_MAX
 
@@ -142,4 +104,4 @@ extern "C" {
 }
 #endif
 
-#endif /* _TUSB_CONFIG_H_ */
+#endif

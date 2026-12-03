@@ -45,7 +45,7 @@ static void assertSent(const char* expected) {
 
 void setUp(void) {
     jsLog_clear();
-    js.init(Clock{readStoppedClock});
+    js.init(Clock{utils::bind<readStoppedClock>()});
     const char* fakeOutputs = "var sent = [];"
         "function fakeOutput(name) { return { send: function (data) {"
         "var bytes = []; for (var i = 0; i < data.length; i++) {"

@@ -242,10 +242,6 @@ struct MidiMerger {
         return queue.push(source, kind, bytes, size, appendEndOfExclusive);
     }
 
-    /**
-     * Ends the owner's SysEx message early so that another source's entries can be written.
-     * @return whether the SysEx message was ended early
-     */
     [[nodiscard]] bool cutSysexFor(uint8_t source) {
         bool isOwnerInSysex = isSysexOpen ||
             (!ownerQueue.isEmpty() && ownerQueue.headKind() != MESSAGE);
@@ -287,11 +283,6 @@ struct MidiMerger {
         }
     }
 
-    /**
-     * Flushes realtime bytes.
-     *
-     * @return whether all queued realtime bytes were written
-     */
     [[nodiscard]] bool flushRealtimeBytes() {
         if (numRealtimeBytes == 0) {
             return true;
@@ -304,9 +295,6 @@ struct MidiMerger {
         return numRealtimeBytes == 0;
     }
 
-    /**
-     * @return true if the End of Exclusive byte was flushed or was not needed
-     */
     [[nodiscard]] bool flushEndOfExclusive() {
         if (needsEndOfExclusive &&
             output.write(&END_OF_EXCLUSIVE, 1) == 1) {
@@ -316,9 +304,6 @@ struct MidiMerger {
         return !needsEndOfExclusive;
     }
 
-    /**
-     * @return true if all of the owner's queued bytes were written
-     */
     [[nodiscard]] bool flushOwnerQueue() {
         while (!ownerQueue.isEmpty()) {
             EntryKind kind = ownerQueue.headKind();

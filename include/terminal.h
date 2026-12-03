@@ -4,9 +4,9 @@
 #pragma once
 
 #include <cstddef> // size_t
+#include "utils/callback.hpp"
 
 struct Terminal {
-    bool (*isConnected)();
-    // Returns the number of bytes written from the start of the text buffer.
-    size_t (*write)(const char* text, size_t size);
+    utils::Callback<bool()> isConnected;
+    utils::Callback<size_t(const char* text, size_t size)> write;
 };

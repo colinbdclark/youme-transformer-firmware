@@ -5,7 +5,9 @@
 
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t
+#include "utils/callback.hpp"
 
 struct Script {
-    void (*onMIDI)(const char* input, const uint8_t* message, size_t size);
+    utils::Callback<void(const char* input, const uint8_t* message,
+        size_t size)> onMIDI;
 };

@@ -14,20 +14,19 @@ struct MidiInput {
 
     uint8_t sysexBuffer[sysexBufferSize] = {0};
     struct sig_MidiParser parser = {};
-    MidiReceiver* receiver = nullptr;
+    MidiReceiver receiver = {};
 
     MidiInput() = default;
     MidiInput(const MidiInput&) = delete;
 
-    void init(MidiReceiver& midiReceiver) {
-        receiver = &midiReceiver;
+    void init(MidiReceiver midiReceiver) {
+        receiver = midiReceiver;
         sig_MidiParser_init(&parser, sysexBuffer, sysexBufferSize,
-            &midiReceiver);
+            &PARSER_CALLBACKS, &receiver);
     }
 
     bool hasRoomToParse(size_t numInputBytes) const {
-        return receiver->hasRoomToParse(receiver, numInputBytes,
-            sysexBufferSize);
+        return receiver.hasRoomToParse(numInputBytes, sysexBufferSize);
     }
 
     void parse(const uint8_t* bytes, size_t size) {
@@ -37,4 +36,24 @@ struct MidiInput {
     void reset() {
         sig_MidiParser_reset(&parser);
     }
+
+    static void passMessage(void* context, const uint8_t* message,
+        size_t size) {
+        static_cast<MidiReceiver*>(context)->receiveMessage(message, size);
+    }
+
+    static void passSysexChunk(void* context, const uint8_t* sysexData,
+        size_t size) {
+        static_cast<MidiReceiver*>(context)->receiveSysexChunk(sysexData,
+            size);
+    }
+
+    static void passSysexEnd(void* context, const uint8_t* sysexData,
+        size_t size) {
+        static_cast<MidiReceiver*>(context)->receiveSysexEnd(sysexData, size);
+    }
+
+    static constexpr sig_MidiParser_Callbacks PARSER_CALLBACKS = {
+        passMessage, passSysexChunk, passSysexEnd
+    };
 };

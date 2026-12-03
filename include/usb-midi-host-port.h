@@ -35,18 +35,12 @@ template<size_t sysexBufferSize = 32>
 struct USBMidiHostPort {
     MidiInput<sysexBufferSize> inputs[CFG_TUH_MIDI][USB_MIDI_HOST_MAX_CABLES];
     USBMidiHostPortCallbacks callbacks = {};
-    USBMidiWriter writer = {{writeStream, writePacket, isConnected, flush}};
+    USBMidiWriter writer = {{utils::bind<writeStream>(),
+        utils::bind<writePacket>(), utils::bind<isConnected>(),
+        utils::bind<flush>()}};
     uint8_t usbDPPin = 0;
 
-    USBMidiHostPort() {
-        for (uint8_t device = 0; device < CFG_TUH_MIDI; device++) {
-            for (uint8_t cable = 0; cable < USB_MIDI_HOST_MAX_CABLES; cable++) {
-                callbacks.midiParsers[device][cable] =
-                    &inputs[device][cable].parser;
-            }
-        }
-    }
-
+    USBMidiHostPort() = default;
     USBMidiHostPort(const USBMidiHostPort&) = delete;
 
     static size_t writeStream(const uint8_t* bytes, size_t size) {
@@ -68,12 +62,14 @@ struct USBMidiHostPort {
         tuh_midi_write_flush(0);
     }
 
-    void init(uint8_t dpPin, MidiReceiver* const
+    void init(uint8_t dpPin, const MidiReceiver
         (&receivers)[CFG_TUH_MIDI][USB_MIDI_HOST_MAX_CABLES]) {
         usbDPPin = dpPin;
         for (uint8_t device = 0; device < CFG_TUH_MIDI; device++) {
             for (uint8_t cable = 0; cable < USB_MIDI_HOST_MAX_CABLES; cable++) {
-                inputs[device][cable].init(*receivers[device][cable]);
+                inputs[device][cable].init(receivers[device][cable]);
+                callbacks.midiParsers[device][cable] =
+                    &inputs[device][cable].parser;
             }
         }
     }

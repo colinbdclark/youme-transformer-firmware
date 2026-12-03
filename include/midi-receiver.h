@@ -4,15 +4,20 @@
 #pragma once
 
 #include <cstddef> // size_t
-#include "signaletic-midi-parser.h"
+#include <cstdint> // uint8_t
+#include "utils/callback.hpp"
 
-struct MidiReceiver : sig_MidiParser_Callbacks {
-    bool (*hasRoomToParse)(const MidiReceiver* self, size_t numInputBytes,
-        size_t sysexChunkSize) = alwaysHasRoom;
+struct MidiReceiver {
+    utils::Callback<void(const uint8_t* message, size_t size)> receiveMessage =
+        {};
+    utils::Callback<void(const uint8_t* sysexData, size_t size)>
+        receiveSysexChunk = {};
+    utils::Callback<void(const uint8_t* sysexData, size_t size)>
+        receiveSysexEnd = {};
+    utils::Callback<bool(size_t numInputBytes, size_t sysexChunkSize)>
+        hasRoomToParse = utils::bind<alwaysHasRoom>();
 
-    static bool alwaysHasRoom(const MidiReceiver* self, size_t numInputBytes,
-        size_t sysexChunkSize) {
-        (void) self;
+    static bool alwaysHasRoom(size_t numInputBytes, size_t sysexChunkSize) {
         (void) numInputBytes;
         (void) sysexChunkSize;
         return true;

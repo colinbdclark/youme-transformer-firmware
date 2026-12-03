@@ -28,3 +28,6 @@
 [submodule "lib/tread"]
 	path = lib/tread
 	url = https://github.com/lichen-community-systems/embedded-flash-wear-leveler.git
+[submodule "lib/lichen-cpp"]
+	path = lib/lichen-cpp
+	url = https://github.com/lichen-community-systems/lichen-cpp.git

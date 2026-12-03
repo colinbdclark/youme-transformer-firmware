@@ -15,8 +15,8 @@ ScriptMidiSource<SYSEX_CHUNK_SIZE> scriptSource;
 
 void setUp(void) {
     memset(fakes, 0, sizeof(fakes));
-    outputs[0] = MidiMerger{{writeFirstFake}};
-    outputs[1] = MidiMerger{{writeSecondFake}};
+    outputs[0] = MidiMerger{{utils::bind<writeFirstFake>()}};
+    outputs[1] = MidiMerger{{utils::bind<writeSecondFake>()}};
     scriptSource.init(1, &outputs[0]);
 }
 

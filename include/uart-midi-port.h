@@ -26,7 +26,7 @@ template<size_t sysexBufferSize = 32,
 struct UARTMidiPort: public MidiPort<sysexBufferSize, readBufferSize> {
     void* midi_uart;
 
-    void init(MidiReceiver& midiReceiver,
+    void init(MidiReceiver midiReceiver,
         UARTConfig uartConfig = DEFAULT_UART_CONFIG) {
         this->midi_uart = midi_uart_configure(
             uartConfig.uartNum, uartConfig.txGPIO, uartConfig.rxGPIO);

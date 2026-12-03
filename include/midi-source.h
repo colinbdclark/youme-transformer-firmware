@@ -6,18 +6,14 @@
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t
 #include "midi-merger.h"
+#include "utils/callback.hpp"
 
 struct MidiSource {
     static constexpr size_t MAX_DESTINATIONS = 3;
 
     uint8_t id;
     MidiMerger* destinations[MAX_DESTINATIONS] = {};
-    void (*onMessage)(const uint8_t* message, size_t size) = ignoreMessage;
-
-    static void ignoreMessage(const uint8_t* message, size_t size) {
-        (void) message;
-        (void) size;
-    }
+    utils::Callback<void(const uint8_t* message, size_t size)> onMessage = {};
 
     static constexpr size_t queueSpaceNeededToParse(size_t numInputBytes,
         size_t sysexChunkSize) {

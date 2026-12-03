@@ -8,6 +8,16 @@
 #include <optional> // optional, nullopt
 #include "clock.h"
 #include "js-stdlib.h"
+#include "script-console.h"
+#include "script-outputs.h"
+
+struct ScriptEnvironment {
+    Clock clock;
+    // Microseconds since the board started.
+    std::optional<uint64_t> deadline;
+    ScriptOutputs outputs;
+    ScriptConsole console;
+};
 
 template <size_t heapSize>
 struct JSEngine {
@@ -16,22 +26,20 @@ struct JSEngine {
     // Microseconds.
     static constexpr uint64_t CALL_TIME_LIMIT = 50000;
 
+    ScriptEnvironment environment;
     JSContext* ctx;
-    Clock clock;
-    // Microseconds since the board started.
-    std::optional<uint64_t> deadline;
     uint8_t heap[heapSize];
 
-    void init(Clock engineClock) {
-        clock = engineClock;
-        deadline = std::nullopt;
+    void init(Clock clock, ScriptOutputs outputs = {},
+        ScriptConsole console = {}) {
+        environment = ScriptEnvironment{clock, std::nullopt, outputs, console};
         startContext();
     }
 
     void startContext() {
         ctx = JS_NewContext(heap,
             heapSize, &js_stdlib);
-        JS_SetContextOpaque(ctx, this);
+        JS_SetContextOpaque(ctx, &environment);
         JS_SetLogFunc(ctx, js_log_func);
         JS_SetInterruptHandler(ctx, isPastDeadline);
         reportIfException(js_init_context(ctx));
@@ -46,17 +54,19 @@ struct JSEngine {
 
     static int isPastDeadline(JSContext* ctx, void* opaque) {
         (void) ctx;
-        const JSEngine* engine = static_cast<const JSEngine*>(opaque);
-        return engine->deadline && engine->clock.now() > *engine->deadline;
+        const ScriptEnvironment* environment =
+            static_cast<const ScriptEnvironment*>(opaque);
+        return environment->deadline &&
+            environment->clock.now() > *environment->deadline;
     }
 
     JSValue eval(const char* src,
         size_t size,
         const char* fileName = "unknown",
         int flags = 0) {
-        deadline = clock.now() + LOAD_TIME_LIMIT;
+        environment.deadline = environment.clock.now() + LOAD_TIME_LIMIT;
         JSValue result = JS_Eval(ctx, src, size, fileName, flags);
-        deadline = std::nullopt;
+        environment.deadline = std::nullopt;
         return reportIfException(result);
     }
 
@@ -83,9 +93,9 @@ struct JSEngine {
         if (JS_IsException(*func)) {
             result = JS_EXCEPTION;
         } else if (JS_IsFunction(ctx, *func)) {
-            deadline = clock.now() + CALL_TIME_LIMIT;
+            environment.deadline = environment.clock.now() + CALL_TIME_LIMIT;
             result = call(refs, numArgs, &refs[numArgs], &refs[numArgs + 1]);
-            deadline = std::nullopt;
+            environment.deadline = std::nullopt;
         }
 
         for (size_t i = numArgs + 2; i > 0; i--) {
@@ -113,7 +123,7 @@ struct JSEngine {
     JSValue reportIfException(JSValue result) {
         if (JS_IsException(result)) {
             JS_PrintValueF(ctx, JS_GetException(ctx), JS_DUMP_LONG);
-            js_log_func(nullptr, "\n", 1);
+            js_log_func(JS_GetContextOpaque(ctx), "\n", 1);
         }
 
         return result;

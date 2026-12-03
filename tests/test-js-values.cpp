@@ -18,7 +18,7 @@ static uint64_t readStoppedClock(void) {
 
 void setUp(void) {
     jsLog_clear();
-    js.init(Clock{readStoppedClock});
+    js.init(Clock{utils::bind<readStoppedClock>()});
 }
 
 void tearDown(void) {}

@@ -27,8 +27,7 @@ static const char* const js_midi_output_names[] = {
 };
 
 void js_log_func(void *opaque, const void *buf, size_t buf_len) {
-    (void) opaque;
-    js_write_console((const char*) buf, buf_len);
+    js_write_console(opaque, (const char*) buf, buf_len);
 }
 
 static int64_t get_time_ms(void) {
@@ -42,15 +41,16 @@ double js_time_stamp(void) {
 static JSValue js_print(JSContext *ctx, JSValue *this_val,
     int argc, JSValue *argv) {
     (void) this_val;
+    void *opaque = JS_GetContextOpaque(ctx);
     for (int i = 0; i < argc; i++) {
-        if (i > 0) js_write_console(" ", 1);
+        if (i > 0) js_write_console(opaque, " ", 1);
         JSCStringBuf buf;
         const char *str = JS_ToCString(ctx, argv[i], &buf);
         if (str) {
-            js_write_console(str, strlen(str));
+            js_write_console(opaque, str, strlen(str));
         }
     }
-    js_write_console("\r\n", 2);
+    js_write_console(opaque, "\r\n", 2);
     return JS_UNDEFINED;
 }
 
@@ -65,6 +65,22 @@ static JSValue js_date_now(JSContext *ctx, JSValue *this_val,
     int argc, JSValue *argv) {
     (void) this_val; (void) argc; (void) argv;
     return JS_NewInt64(ctx, get_time_ms());
+}
+
+static JSValue js_date_constructor(JSContext *ctx, JSValue *this_val,
+    int argc, JSValue *argv) {
+    (void) this_val;
+    argc &= ~FRAME_CF_CTOR;
+    double time = (double) get_time_ms();
+    if (argc == 1 && JS_IsNumber(ctx, argv[0])) {
+        if (JS_ToNumber(ctx, &time, argv[0])) {
+            return JS_EXCEPTION;
+        }
+    } else if (argc != 0) {
+        return JS_ThrowTypeError(ctx, "%s", "unsupported Date() parameter");
+    }
+
+    return JS_NewDate(ctx, time);
 }
 
 static JSValue js_performance_now(JSContext *ctx, JSValue *this_val,
@@ -92,7 +108,7 @@ static JSValue js_midiOutput_send(JSContext* ctx, JSValue* this_val,
 
 static JSValue js_add_midi_output(JSContext* ctx, JSValue* outputs,
     size_t index) {
-    JSValue output = JS_NewObjectClassUser(ctx, JS_CLASS_MIDI_OUTPUT);
+    JSValue output = JS_NewObjectClassUser(ctx, JS_CLASS_MIDI_OUTPUT, 0);
     if (JS_IsException(output)) {
         return output;
     }

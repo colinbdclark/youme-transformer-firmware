@@ -5,10 +5,8 @@
 
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t
+#include "utils/callback.hpp"
 
 struct MidiOutput {
-    /**
-     * @return the number of bytes, from the start of the buffer, that were written
-     */
-    size_t (*write)(const uint8_t* bytes, size_t size);
+    utils::Callback<size_t(const uint8_t* bytes, size_t size)> write;
 };

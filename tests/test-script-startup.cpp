@@ -8,7 +8,7 @@
 #include <unity.h>
 #include "console.h"
 #include "mock-flash-driver.hpp"
-#include "script-partition.h"
+#include "script-partition-reader.h"
 #include "script-runner.h"
 #include "script-startup.h"
 #include "stored-script.h"
@@ -42,6 +42,10 @@ static Tread::Status readStorage(uint8_t* data, size_t maxSize,
     return storage.read(data, maxSize, bytesRead);
 }
 
+static bool hasDamagedNewerRecord(void) {
+    return storage.state.hasDamagedNewerRecord;
+}
+
 static bool isTerminalConnected(void) {
     return true;
 }
@@ -70,16 +74,24 @@ static void storeScript(const char* source) {
         Tread::Status::Success);
 }
 
+static void damageNewestRecord(void) {
+    size_t dataAddress = storage.recordAddress(storage.state.activeSector,
+        storage.state.activePage) + ScriptStorage::headerSize;
+    flash.buffer[dataAddress] ^= 0xFF;
+    TEST_ASSERT_TRUE(storage.init(&flash) == Tread::Status::Success);
+}
+
 void setUp(void) {
     flash.init();
     TEST_ASSERT_TRUE(storage.init(&flash) == Tread::Status::Success);
-    storedScript.init(ScriptPartition{readStorage});
+    storedScript.init(ScriptPartitionReader{utils::bind<readStorage>(),
+        utils::bind<hasDamagedNewerRecord>()});
     consoleTextLength = 0;
     consoleText[0] = '\0';
     runNamesLength = 0;
     runNames[0] = '\0';
-    console.init(Terminal{isTerminalConnected, writeToTerminal});
-    startup.init(storedScript, ScriptRunner{runScript}, console,
+    console.init(Terminal{utils::bind<isTerminalConnected>(), utils::bind<writeToTerminal>()});
+    startup.init(storedScript, ScriptRunner{utils::bind<runScript>()}, console,
         std::string_view(BUILT_IN_SOURCE, sizeof(BUILT_IN_SOURCE) - 1),
         "built-in.js");
 }
@@ -134,6 +146,54 @@ void test_ScriptStartup_isFailure_isTrueOnlyForFailures(void) {
     TEST_ASSERT_TRUE(ScriptStartup::isFailure(StoredScriptStatus::UNREADABLE));
     TEST_ASSERT_TRUE(
         ScriptStartup::isFailure(StoredScriptStatus::FAILED_TO_LOAD));
+    TEST_ASSERT_TRUE(ScriptStartup::isFailure(StoredScriptStatus::DAMAGED));
+    TEST_ASSERT_FALSE(
+        ScriptStartup::isFailure(StoredScriptStatus::RUNNING_OLDER));
+}
+
+static Tread::Status failToRead(uint8_t* data, size_t maxSize,
+    size_t* bytesRead) {
+    (void) data;
+    (void) maxSize;
+    (void) bytesRead;
+    return Tread::Status::ChecksumMismatch;
+}
+
+void test_ScriptStartup_runsBuiltInScriptWhenStoredScriptCannotBeRead(void) {
+    storedScript.init(ScriptPartitionReader{utils::bind<failToRead>()});
+
+    StoredScriptStatus status = startup.run(Tread::Status::Success);
+
+    TEST_ASSERT_TRUE(status == StoredScriptStatus::UNREADABLE);
+    TEST_ASSERT_EQUAL_STRING("built-in.js", runNames);
+    TEST_ASSERT_EQUAL_STRING("Couldn't read the script partition (status 5). "
+        "Using the built-in script instead.\r\n", consoleText);
+}
+
+void test_ScriptStartup_runsBuiltInScriptWhenEveryStoredScriptIsDamaged(void) {
+    storeScript("var stored;");
+    damageNewestRecord();
+
+    StoredScriptStatus status = startup.run(Tread::Status::Success);
+
+    TEST_ASSERT_TRUE(status == StoredScriptStatus::DAMAGED);
+    TEST_ASSERT_EQUAL_STRING("built-in.js", runNames);
+    TEST_ASSERT_EQUAL_STRING("The stored script is damaged. Using the "
+        "built-in script instead.\r\n", consoleText);
+}
+
+void test_ScriptStartup_runsAnOlderScriptWhenTheNewestIsDamaged(void) {
+    storeScript("var older;");
+    storeScript("var newer;");
+    damageNewestRecord();
+
+    StoredScriptStatus status = startup.run(Tread::Status::Success);
+
+    TEST_ASSERT_TRUE(status == StoredScriptStatus::RUNNING_OLDER);
+    TEST_ASSERT_EQUAL_STRING("stored.js", runNames);
+    TEST_ASSERT_EQUAL_STRING("var older;", lastRunSource);
+    TEST_ASSERT_EQUAL_STRING("The newest stored script is damaged, so an "
+        "older one is running.\r\n", consoleText);
 }
 
 int main(void) {
@@ -144,6 +204,9 @@ int main(void) {
     RUN_TEST(test_ScriptStartup_runsBuiltInScriptWhenStoredScriptFailsToLoad);
     RUN_TEST(test_ScriptStartup_runsBuiltInScriptWhenPartitionIsUnreadable);
     RUN_TEST(test_ScriptStartup_isFailure_isTrueOnlyForFailures);
+    RUN_TEST(test_ScriptStartup_runsBuiltInScriptWhenStoredScriptCannotBeRead);
+    RUN_TEST(test_ScriptStartup_runsBuiltInScriptWhenEveryStoredScriptIsDamaged);
+    RUN_TEST(test_ScriptStartup_runsAnOlderScriptWhenTheNewestIsDamaged);
 
     return UNITY_END();
 }

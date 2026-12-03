@@ -4,8 +4,9 @@
 #pragma once
 
 #include <cstddef> // size_t
+#include "utils/callback.hpp"
 
 struct ScriptRunner {
-    // Returns false if the script throws an exception while it loads.
-    bool (*run)(const char* source, size_t size, const char* name);
+    utils::Callback<bool(const char* source, size_t size, const char* name)>
+        run;
 };

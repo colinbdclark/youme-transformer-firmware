@@ -4,8 +4,9 @@
 #pragma once
 
 #include <cstdint> // uint8_t
+#include "utils/callback.hpp"
 
 struct OutputPins {
-    void (*configure)(uint8_t pin);
-    void (*write)(uint8_t pin, bool isHigh);
+    utils::Callback<void(uint8_t pin)> configure;
+    utils::Callback<void(uint8_t pin, bool isHigh)> write;
 };

@@ -35,7 +35,7 @@ static void write(const char* text) {
 
 void setUp(void) {
     fakeTerminal = FakeTerminal{true, SIZE_MAX, {}, 0};
-    console.init(Terminal{isFakeTerminalConnected, writeToFakeTerminal});
+    console.init(Terminal{utils::bind<isFakeTerminalConnected>(), utils::bind<writeToFakeTerminal>()});
 }
 
 void tearDown(void) {}

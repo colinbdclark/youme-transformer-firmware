@@ -5,16 +5,15 @@
 
 #include <cstddef> // size_t
 #include <cstdint> // uint8_t
+#include "utils/callback.hpp"
 
 struct USBMidiOutput {
-    size_t (*writeStream)(const uint8_t* bytes, size_t size);
-    bool (*writePacket)(const uint8_t packet[4]);
-    bool (*isConnected)() = alwaysConnected;
-    void (*flush)() = skipFlush;
+    utils::Callback<size_t(const uint8_t* bytes, size_t size)> writeStream;
+    utils::Callback<bool(const uint8_t packet[4])> writePacket;
+    utils::Callback<bool()> isConnected = utils::bind<alwaysConnected>();
+    utils::Callback<void()> flush = {};
 
     static bool alwaysConnected() {
         return true;
     }
-
-    static void skipFlush() {}
 };
