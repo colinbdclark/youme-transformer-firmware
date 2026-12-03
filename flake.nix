@@ -35,14 +35,20 @@
         in
         lib.optionalAttrs (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.gcc-arm-embedded) {
           default = mkShell {
+            # RtMidi's pkg-config file lists JACK, and ALSA on Linux, as private requirements, which CMake looks up.
             packages = [
               pkgs.cmake
               pkgs.gcc-arm-embedded
               pkgs.git
+              pkgs.libjack2
+              pkgs.nodejs
               pkgs.picotool
+              pkgs.pkg-config
               pkgs.python3
+              pkgs.rtmidi
               pkgs.tio
-            ];
+            ]
+            ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.alsa-lib ];
             PICO_TOOLCHAIN_PATH = "${pkgs.gcc-arm-embedded}";
             picotool_DIR = "${pkgs.picotool}/lib/cmake/picotool";
           };

@@ -1,0 +1,12 @@
+{
+  "name": "youme-transformer-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "serve site",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "serve": "14.2.8"
+  }
+}

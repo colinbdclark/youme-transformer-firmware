@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!-- Copyright 2026 Lichen Community Systems Worker Cooperative Canada -->
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Load a Script onto a YouMe Transformer</title>
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.js"></script>
+</head>
+<body>
+    <main>
+        <h1>Load a Script onto a YouMe Transformer</h1>
+
+        <p id="unsupported" hidden>This browser doesn't support Web MIDI. Use Chrome, Edge, or Opera.</p>
+
+        <div class="row">
+            <button type="button" id="connect">Connect</button>
+            <label for="board">Board</label>
+            <select id="board" disabled></select>
+        </div>
+
+        <form id="send-form" class="row">
+            <label for="script">Script</label>
+            <input type="file" id="script" accept=".js,text/javascript" required>
+            <button type="submit" id="send" disabled>Send</button>
+            <button type="button" id="clear" disabled>Clear the stored script</button>
+        </form>
+
+        <h2>Replies</h2>
+        <ol id="log" aria-live="polite"></ol>
+    </main>
+</body>
+</html>

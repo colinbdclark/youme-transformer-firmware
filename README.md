@@ -139,15 +139,7 @@ The CMake extension for VS Code has been set up as well, and can be used to invo
 
 #### Compile with Nix
 
-The flake's development shell provides:
-
-1. CMake
-2. the ARM toolchain
-3. picotool
-4. a host C compiler
-5. tio
-
-It does not provide OpenOCD, so flashing with a debug probe still requires `PICO_OPENOCD_PATH`.
+The Nix development shell provides all the dependencies needed to build and run the project. It does not provide OpenOCD, so flashing with a debug probe requires `PICO_OPENOCD_PATH`.
 
 To enter the shell from the repository root, run:
 
@@ -202,6 +194,95 @@ The host tests build run under AddressSanitizer and UndefinedBehaviorSanitizer.
 ```
 
 The script passes its arguments to `ctest`, and `-V` prints the result of each test.
+
+## Using the YouMe Transformer
+
+Run these commands from the repository root using the Nix development shell. Connect the YouMe Transformer to its port labelled "To Host".
+
+### Load a Script
+
+To store a JavaScript program on the board, specify its path:
+
+```sh
+./load-youme-script.sh scripts/transpose.js
+```
+
+To remove the stored script and revert to the built-in script:
+
+```sh
+./load-youme-script.sh --clear
+```
+If more than one board is connected, specify `--port NAME`.
+
+Currently, a script can be a maximum of 4075 bytes in size. 
+
+### Load a Script from a Web Page
+
+There is a web based tool for sending scripts to a YouMe Transformer in `tools/web`. It works in any WebMIDI-enabled browser, including Firefox, Chrome, Edge, and Opera. Firefox will prompt to install a site permission add-on.
+
+To install the development server from `tools/web`:
+
+```sh
+npm install
+```
+
+Run the web server at `http://localhost:3000`:
+
+```sh
+npm start
+```
+
+### Open the Console
+
+To open the Transformer's USB serial console (which shows `console.log()` output and errors), use tio:
+
+```sh
+tio /dev/cu.usbmodem101
+```
+
+On Linux, the device is usually `/dev/ttyACM0`.
+
+### Erase the Script Partition
+
+If a script prevents the Transformer from responding, put the board in BOOTSEL mode and erase the script partition:
+
+```sh
+picotool erase -r 0x101F0000 0x10200000
+```
+
+To restart the firmware afterwards:
+
+```sh
+picotool reboot
+```
+
+### Writing Scripts
+
+- The Transformer provides an API inspired by the WebMIDI API.
+- Listen for `onMIDI(event)` to receive MIDI data (except SysEx).
+- Events provide the source port: `trs`, `usbDevice` or `usbHost`. 
+- `event.data` is a `Uint8Array` that containing the contents of the MIDI message.
+- `event.timeStamp` is the time that the firmware read the message, in milliseconds since the board started.
+- midiOoputs also provide three named outputs: `trs`, `usbDevice`, and `usbHost`. Calling `send(data)` will send bytes to the output.
+- All devices and cables on the USB host port shares a single input. `midiOutputs.usbHost.send()` will send data to the first cable of the first device.
+- `console.log()` will write to the USB serial console.
+- `Date.now()`, `performance.now()`, and `new Date().valueOf()` return the time in milliseconds since the board started.
+- There is currently no support for timers or Promises.
+- Scripts that take longer than 1 second to load or more than 50 milliseconds to execute their `onMIDI` event handler will be stopped.
+- If a script sent with `load-youme-script.sh` throws an exception while it loads, the board won't store it and will revert the the previously stored script.
+- If the stored script throws an exception while it loads at startup, the firmware will run the built-in script instead.
+
+#### Example Script
+
+This script sends forwards every message received on the USB device port to the TRS output:
+
+```js
+function onMIDI(event) {
+    if (event.input === "usbDevice") {
+        midiOutputs.trs.send(event.data);
+    }
+}
+```
 
 Updating
 

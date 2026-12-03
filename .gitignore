@@ -4,3 +4,4 @@ build-docker/
 .direnv/
 .envrc.local
 plans/
+node_modules/

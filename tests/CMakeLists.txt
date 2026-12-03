@@ -91,7 +91,7 @@ configure_script_header(${REPOSITORY_DIR}/scripts/microtoner.js ${CMAKE_CURRENT_
 configure_script_header(${REPOSITORY_DIR}/scripts/transpose.js ${CMAKE_CURRENT_BINARY_DIR}/include/transpose-script.h TRANSPOSE_SCRIPT)
 
 add_library(firmware-host INTERFACE)
-target_include_directories(firmware-host INTERFACE ${REPOSITORY_DIR}/include ${CMAKE_CURRENT_BINARY_DIR}/include)
+target_include_directories(firmware-host INTERFACE ${REPOSITORY_DIR}/include ${REPOSITORY_DIR}/tools/load-youme-script ${CMAKE_CURRENT_BINARY_DIR}/include)
 target_include_directories(firmware-host SYSTEM INTERFACE ${REPOSITORY_DIR}/lib/lichen-cpp/include ${REPOSITORY_DIR}/lib/tread/include ${REPOSITORY_DIR}/lib/tread/drivers/mock)
 target_sources(firmware-host INTERFACE ${REPOSITORY_DIR}/src/js-engine-bindings.cpp)
 target_link_libraries(firmware-host INTERFACE js-stdlib-host signaletic_midi_parser)
@@ -109,3 +109,7 @@ foreach(TEST_SOURCE ${TEST_SOURCES})
     target_link_libraries(${TEST_NAME} PRIVATE firmware-host unity::framework)
     add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
 endforeach()
+
+find_program(NODE_EXECUTABLE node REQUIRED)
+add_test(NAME web COMMAND ${NODE_EXECUTABLE} --test
+    WORKING_DIRECTORY ${REPOSITORY_DIR}/tools/web)

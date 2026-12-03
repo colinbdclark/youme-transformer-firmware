@@ -4,7 +4,7 @@
 
 Before building, initialize the submodules, as described in [Clone and Update Required Submodules](README.md#clone-and-update-required-submodules). Run the commands in this section from the repository root.
 
-The flake's development shell provides CMake, the ARM toolchain, picotool, a host C compiler, and tio. Run each build and test command in it. If direnv has not loaded the shell, run the command through `nix develop`, for example:
+The flake's development shell provides the tools that the project's scripts need. Run each build and test command in it. If direnv has not loaded the shell, run the command through `nix develop`, for example:
 
 ```sh
 nix develop --command ./run-tests.sh
@@ -62,6 +62,20 @@ On macOS, compile, flash, and open the board's USB serial console in `tio`:
 
 ```sh
 ./flash-and-monitor.sh
+```
+
+Load a script onto the board only when the developer asks. The script builds a tool that stores the script on the board and prints each reply. Pass `--clear` instead of a path to remove the stored script:
+
+```sh
+./load-youme-script.sh scripts/transpose.js
+```
+
+### Web page
+
+`tools/web/` contains a web page that stores a script on a board with Web MIDI. Its JavaScript implements the SysEx protocol separately from the firmware's C++, so a change to the protocol must be made in both, and each test suite must check the examples in `docs/sysex-protocol.md`. `./run-tests.sh` runs its tests with Node's test runner, and `npm test` in `tools/web/` runs them alone. Serve the page from `tools/web/`:
+
+```sh
+npm start
 ```
 
 ## Test-driven method
